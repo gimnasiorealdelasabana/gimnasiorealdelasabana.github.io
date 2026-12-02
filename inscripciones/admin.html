@@ -536,12 +536,16 @@
   }
 
   // ---------- imprimir todos los folios (uno por página) ----------
-  $("#b-folios").onclick = () => {
+  $("#b-folios").onclick = async () => {
     const gra = $("#f-gra").value;
     const conFolio = lista.filter(i => mats[i.codigo] && mats[i.codigo].enviada && (!gra || i.grado === gra))
       .sort((x, y) => GRADOS.indexOf(x.grado) - GRADOS.indexOf(y.grado) || (x.apellido1 || "").localeCompare(y.apellido1 || "") || (x.nombre1 || "").localeCompare(y.nombre1 || ""));
     if (!conFolio.length) { toast(gra ? "No hay folios enviados de " + gra : "Aún no hay folios enviados"); return; }
     if (!confirm(`¿Imprimir ${conFolio.length} folio(s)${gra ? " de " + gra : ""}? Sale uno por página, ordenados por grado y apellido.`)) return;
+    toast("Preparando folios…");
+    // trae las fotos que las familias hayan cambiado
+    const fotos = await Promise.all(conFolio.map(i => GRS.fotoFamilia(i.codigo)));
+    conFolio.forEach((i, n) => { if (fotos[n]) i.foto = fotos[n].data; });
     imprimir(conFolio.map(i => DOCS.folio(i, mats[i.codigo], adms[i.codigo], cfg)).join(""));
   };
 
@@ -659,6 +663,7 @@
       <small>Registrado por ${esc(i.pago.registradoPor || "")} el ${fecha(i.pago.registrado, true)}</small></div>`;
 
     $("#det").innerHTML = `
+      ${i._fotoFamilia ? `<div class="aviso aviso-i">📷 La familia actualizó la foto del estudiante (${fecha(i._fotoFamilia, true)}); es la que se usa en el carné y el folio.</div>` : ""}
       <div class="modal-cab">${fotoSrc(i) ? `<img class="foto-mini" src="${esc(fotoSrc(i))}" alt="Foto">` : `<div class="foto-mini" style="display:flex;align-items:center;justify-content:center;color:var(--gris);font-size:12px;text-align:center">Sin foto</div>`}<h2>${esc(nombreEst(i))}<br><small class="mono" style="color:var(--gris)">${esc(i.codigo)}</small></h2>
         <span class="pill ${st.cls}" style="margin-top:6px">${st.txt}</span><button class="x" data-cerrar>✕</button></div>
       ${est === "vencido" ? `<div class="aviso aviso-r">El plazo de pago venció el ${fecha(i.venceEl)}. Puede ampliar el plazo, registrar el pago o liberar el cupo.</div>` : ""}
@@ -696,6 +701,11 @@
       </div>`;
     $("#m-det").hidden = false;
     const usuario = Store.usuario();
+    // ¿la familia cambió la foto desde su página de matrícula?
+    if (!i._fotoRevisada && est === "guardado") GRS.fotoFamilia(i.codigo).then(ff => {
+      i._fotoRevisada = true;
+      if (ff && ff.data !== i.foto) { i.foto = ff.data; i._fotoFamilia = ff.subido; if (!$("#m-det").hidden) detalle(i.codigo); }
+    });
 
     async function cambiar(patch, msg) {
       try {

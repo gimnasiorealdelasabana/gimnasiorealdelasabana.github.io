@@ -463,6 +463,13 @@
   // Sufijo para conservar el modo demo en los enlaces
   const DEMO_Q = window.GRS_DEMO ? "&demo" : "";
 
+  // Indicaciones para la foto del estudiante
+  const GUIA_FOTO = "📸 <b>Foto tipo documento</b> (sale en el carné): de frente, solo rostro y hombros, fondo blanco o claro, buena luz, sin gafas, gorra ni filtros. No use fotos de paseos, con otras personas ni recortadas de otra imagen.";
+  // Foto que la familia cambió desde su página de matrícula (tiene prioridad sobre la de la inscripción)
+  async function fotoFamilia(codigo) {
+    const d = await Store.doc("matriculas_docs", codigo + "_foto").catch(() => null);
+    return d && typeof d.data === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(d.data) ? d : null;
+  }
   // Solo se muestran fotos guardadas como imagen embebida (data:image/…)
   function fotoSrc(i) {
     return typeof i.foto === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(i.foto) ? i.foto : "";
@@ -520,5 +527,5 @@
   }
 
   window.GRS = { C, GRADOS, ESTADOS, Store, esc, pesos, fecha, edad, nombreEst, estadoReal, telWa, hoja, imprimir, hoyISO, valorPara, TIPOS, fotoReducida, fotoSrc,
-    continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
+    GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
 })();

@@ -83,7 +83,9 @@
   }
   async function recargar() {
     const nada = e => { console.warn(e); return null; };
-    [i, m, a] = await Promise.all([Store.obtener(codigo), Store.doc("matriculas", codigo).catch(nada), Store.doc("matriculas_admin", codigo).catch(nada)]);
+    let ff;
+    [i, m, a, ff] = await Promise.all([Store.obtener(codigo), Store.doc("matriculas", codigo).catch(nada), Store.doc("matriculas_admin", codigo).catch(nada), GRS.fotoFamilia(codigo)]);
+    if (ff) i.foto = ff.data;   // la foto que cambió la familia reemplaza la de la inscripción
     await pintar();
   }
   // Lo que escribe la familia siempre lleva código y documento (las reglas lo verifican)
@@ -97,12 +99,29 @@
     return `<ul class="etapas">${t.map((x, k) => `<li class="${k < n ? "hecho" : k === n ? "on" : ""}">${x}</li>`).join("")}</ul>`;
   }
   function cab() {
+    // solo con cupo guardado la familia puede guardar archivos (reglas de Firebase)
+    const puedeFoto = GRS.estadoReal(i) === "guardado" && !q.get("firma");
     return `<div class="card"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-      ${fotoSrc(i) ? `<img class="foto-mini" src="${esc(fotoSrc(i))}" alt="">` : ""}
-      <div><h2 style="margin:0">${esc(nombreEst(i))}</h2><div class="ayuda" style="margin:2px 0 0">${esc(i.grado)} ${C.anio} · Inscripción <b>${esc(codigo)}</b></div></div>
-      <button class="btn btn-s" style="margin-left:auto" id="b-salir">Salir</button></div></div>`;
+      ${fotoSrc(i) ? `<img class="foto-mini" src="${esc(fotoSrc(i))}" alt="">` : `<div class="foto-mini" style="display:flex;align-items:center;justify-content:center;color:var(--gris);font-size:12px;text-align:center">Sin foto</div>`}
+      <div><h2 style="margin:0">${esc(nombreEst(i))}</h2><div class="ayuda" style="margin:2px 0 0">${esc(i.grado)} ${C.anio} · Inscripción <b>${esc(codigo)}</b></div>
+        ${puedeFoto ? `<label class="mini-btn" style="cursor:pointer;display:inline-block;margin-top:6px">📷 ${fotoSrc(i) ? "Cambiar foto" : "Subir foto"}<input type="file" id="cab-foto" accept="image/*" hidden></label>` : ""}</div>
+      <button class="btn btn-s" style="margin-left:auto" id="b-salir">Salir</button></div>
+      ${puedeFoto ? `<p class="nota" style="margin:10px 0 0">${GRS.GUIA_FOTO}</p>` : ""}</div>`;
   }
-  function enlazarCab() { $("#b-salir").onclick = () => { location.href = location.pathname + (window.GRS_DEMO ? "?demo" : ""); }; }
+  function enlazarCab() {
+    $("#b-salir").onclick = () => { location.href = location.pathname + (window.GRS_DEMO ? "?demo" : ""); };
+    const inp = $("#cab-foto");
+    if (inp) inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = ""; if (!f) return;
+      const lbl = inp.closest("label"); lbl.firstChild.textContent = "⏳ Guardando… ";
+      try {
+        const data = await GRS.fotoReducida(f);
+        await guardarArchivo("foto", { data, tipo: "img", nombre: "foto.jpg", titulo: "Foto del estudiante" });
+        await recargar();
+        alert("✅ Foto actualizada. Ya aparece en el carné y en los documentos de matrícula.");
+      } catch (e) { console.error(e); alert(e.message || "No se pudo guardar la foto. Intente de nuevo."); lbl.firstChild.textContent = "📷 Cambiar foto"; }
+    };
+  }
   function waColegio(txt) {
     return cfg.whatsappSecretaria ? `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${telWa(cfg.whatsappSecretaria)}?text=${encodeURIComponent(txt)}">WhatsApp secretaría</a>` : "";
   }
@@ -507,6 +526,7 @@ ${linkFirma(k)}`;
   }
   async function pintarFinal() {
     const c = a.carnet ? await Store.doc("carnets", a.carnet) : null;
+    if (c && fotoSrc(i)) c.photo = fotoSrc(i);
     V.innerHTML = cab() + `<div class="card">${etapas(5)}
       <div class="aviso aviso-ok">🎉 <b>¡Matrícula ${C.anio} confirmada!</b> Folio N.° ${esc(m.folio)}. Bienvenidos al Colegio Gimnasio Real de la Sabana.</div>
       ${c ? `<h2>Carné digital ${C.anio}</h2><div id="v-carne" style="margin:10px 0 6px">${DOCS.carne(c)}</div>

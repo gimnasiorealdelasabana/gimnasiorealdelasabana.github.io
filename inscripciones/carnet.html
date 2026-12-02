@@ -36,6 +36,9 @@
     await Store.init();
     const c = /^GRS-\d{4}-\d{3,6}$/.test(id) ? await Store.doc("carnets", id) : null;
     if (!c) { v.innerHTML = `<div class="card"><h2>Carné no encontrado</h2><p class="ayuda">Verifique el enlace o el código QR.</p></div>`; return; }
+    // si la familia cambió la foto después de generado el carné, se muestra la nueva
+    const ff = c.inscripcion ? await GRS.fotoFamilia(c.inscripcion) : null;
+    if (ff) c.photo = ff.data;
     v.innerHTML = DOCS.carne(c);
     DOCS.pintarQR(v);
     document.getElementById("acc").hidden = false;

@@ -68,7 +68,7 @@
                   <input type="file" id="foto-cap" accept="image/*" capture="environment" hidden>
                 </div>
                 <button type="button" class="mini-btn" id="foto-quitar" hidden>Quitar foto</button>
-                <div class="nota">Foto tipo documento.</div>
+                <div class="nota" id="guia-foto" style="max-width:420px"></div>
               </div>
             </div></div>
 
@@ -257,6 +257,7 @@
   document.querySelectorAll("#anio, .anio").forEach(e => e.textContent = C.anio);
   if (window.GRS_DEMO) $("#a-admin").href = "admin.html?demo";
   document.querySelectorAll(".anio-ant").forEach(e => e.textContent = C.anio - 1);
+  document.getElementById("guia-foto").innerHTML = GRS.GUIA_FOTO + " Si es necesario, podrá cambiarla después en la página de matrícula.";
 
   // ----- pestañas -----
   $$(".tabs button").forEach(b => b.onclick = () => {
