@@ -464,7 +464,7 @@
   const DEMO_Q = window.GRS_DEMO ? "&demo" : "";
 
   // Indicaciones para la foto del estudiante
-  const GUIA_FOTO = "📸 <b>Foto tipo documento</b> (sale en el carné): de frente, solo rostro y hombros, fondo blanco o claro, buena luz, sin gafas, gorra ni filtros. No use fotos de paseos, con otras personas ni recortadas de otra imagen.";
+  const GUIA_FOTO = "<b class=\"foto-alerta\">⚠️ SOLO FOTO TIPO DOCUMENTO — no cualquier foto.</b> Es la foto del carné: de frente, solo rostro y hombros, fondo blanco o claro, buena luz, sin gafas, gorra ni filtros. No use fotos de paseos, selfis, con otras personas ni recortadas de otra imagen.";
   // Foto que la familia cambió desde su página de matrícula (tiene prioridad sobre la de la inscripción)
   async function fotoFamilia(codigo) {
     const d = await Store.doc("matriculas_docs", codigo + "_foto").catch(() => null);

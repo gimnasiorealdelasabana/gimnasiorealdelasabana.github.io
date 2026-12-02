@@ -106,7 +106,7 @@
       <div><h2 style="margin:0">${esc(nombreEst(i))}</h2><div class="ayuda" style="margin:2px 0 0">${esc(i.grado)} ${C.anio} · Inscripción <b>${esc(codigo)}</b></div>
         ${puedeFoto ? `<label class="mini-btn" style="cursor:pointer;display:inline-block;margin-top:6px">📷 ${fotoSrc(i) ? "Cambiar foto" : "Subir foto"}<input type="file" id="cab-foto" accept="image/*" hidden></label>` : ""}</div>
       <button class="btn btn-s" style="margin-left:auto" id="b-salir">Salir</button></div>
-      ${puedeFoto ? `<p class="nota" style="margin:10px 0 0">${GRS.GUIA_FOTO}</p>` : ""}</div>`;
+      ${puedeFoto ? `<div class="guia-foto" style="margin-top:10px">${GRS.GUIA_FOTO}</div>` : ""}</div>`;
   }
   function enlazarCab() {
     $("#b-salir").onclick = () => { location.href = location.pathname + (window.GRS_DEMO ? "?demo" : ""); };

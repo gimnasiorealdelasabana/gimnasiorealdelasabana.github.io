@@ -259,3 +259,8 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--azul
 .hoja.folio .firma-doc > div:first-child { height: 44px !important; }
 .hoja.folio { break-inside: avoid; page-break-inside: avoid; }
 .hoja.folio + .hoja.folio { break-before: page; page-break-before: always; }
+
+/* ---------- aviso de la foto tipo documento ---------- */
+.guia-foto { background: var(--rojo-suave); border: 1.5px solid #f5c3c8; color: var(--tinta); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.45; max-width: 520px; }
+.guia-foto .foto-alerta { display: block; color: var(--rojo-osc); font-size: 14.5px; margin-bottom: 3px; }
+.cam-aviso { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #fff; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }

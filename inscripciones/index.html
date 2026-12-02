@@ -58,7 +58,8 @@
               <label><input type="radio" name="tipoEstudiante" value="continuidad"> Continuidad: ya estudia en el colegio en <span class="anio-ant"></span> <b class="v-tipo" data-tipo="continuidad"></b></label>
             </div></div>
 
-          <div class="c12"><label class="f">Foto del estudiante</label>
+          <div class="c12"><label class="f">Foto del estudiante <span style="color:var(--rojo)">— tipo documento</span></label>
+            <div class="guia-foto" id="guia-foto" style="max-width:none;margin-bottom:10px"></div>
             <div class="foto-box">
               <div class="foto-prev" id="foto-prev">📷</div>
               <div class="foto-acc">
@@ -68,7 +69,6 @@
                   <input type="file" id="foto-cap" accept="image/*" capture="environment" hidden>
                 </div>
                 <button type="button" class="mini-btn" id="foto-quitar" hidden>Quitar foto</button>
-                <div class="nota" id="guia-foto" style="max-width:420px"></div>
               </div>
             </div></div>
 
@@ -238,6 +238,7 @@
   <div class="cam-caja">
     <video id="cam-video" autoplay playsinline muted></video>
     <div class="cam-guia"></div>
+    <div class="cam-aviso">Foto tipo documento: de frente, rostro y hombros dentro del óvalo, fondo claro</div>
     <div class="cam-acc">
       <button type="button" class="btn btn-s" id="cam-cerrar">Cancelar</button>
       <button type="button" class="btn btn-p" id="cam-disparar">📸 Tomar</button>
@@ -257,7 +258,7 @@
   document.querySelectorAll("#anio, .anio").forEach(e => e.textContent = C.anio);
   if (window.GRS_DEMO) $("#a-admin").href = "admin.html?demo";
   document.querySelectorAll(".anio-ant").forEach(e => e.textContent = C.anio - 1);
-  document.getElementById("guia-foto").innerHTML = GRS.GUIA_FOTO + " Si es necesario, podrá cambiarla después en la página de matrícula.";
+  document.getElementById("guia-foto").innerHTML = GRS.GUIA_FOTO + " Si es necesario, podrá cambiarla después en la página de matrícula, <b>también por una foto tipo documento</b>.";
 
   // ----- pestañas -----
   $$(".tabs button").forEach(b => b.onclick = () => {
