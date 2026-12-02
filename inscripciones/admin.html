@@ -161,6 +161,15 @@
           <button type="button" class="mini-btn" id="firma-quitar">Quitar</button>
         </div>
         <p class="nota">Una foto o escaneo de la firma en tinta oscura sobre papel blanco. El fondo se quita solo. Aparece en el contrato y el folio <b>únicamente cuando la familia ya firmó</b>.</p></div>
+      <div class="c8"><label class="f">Nombre de la secretaria (firma el folio de matrícula)</label><input name="secretaria"></div>
+      <div class="c4"><label class="f">Cargo</label><input name="cargoSecretaria" placeholder="Secretaria"></div>
+      <div class="c12"><label class="f">Firma escaneada de la secretaria</label>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <div id="firmasec-prev" style="width:240px;height:90px;border:1.5px dashed var(--linea);border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff;color:var(--gris);font-size:13px"></div>
+          <label class="mini-btn" style="cursor:pointer">📎 Subir firma<input type="file" id="firmasec-in" accept="image/*" hidden></label>
+          <button type="button" class="mini-btn" id="firmasec-quitar">Quitar</button>
+        </div>
+        <p class="nota">Aparece <b>solo en el folio de matrícula</b>, junto a la del rector, cuando la familia ya firmó.</p></div>
       <div class="c8"><label class="f">Dirección</label><input name="direccionCol"></div>
       <div class="c4"><label class="f">Teléfono</label><input name="telefonoCol"></div>
 
@@ -807,6 +816,18 @@
     catch (e) { alert(e.message); }
   };
   $("#firma-quitar").onclick = () => { firmaImg = ""; pintarFirma(); };
+  // firma de la secretaria (solo folio)
+  let firmaSecImg = "";
+  function pintarFirmaSec() {
+    $("#firmasec-prev").innerHTML = firmaSecImg ? `<img src="${firmaSecImg}" alt="Firma" style="max-width:100%;max-height:100%">` : "Sin firma";
+    $("#firmasec-quitar").hidden = !firmaSecImg;
+  }
+  $("#firmasec-in").onchange = async ev => {
+    const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+    try { firmaSecImg = await firmaLimpia(f); pintarFirmaSec(); toast("Firma lista — recuerde dar Guardar"); }
+    catch (e) { alert(e.message); }
+  };
+  $("#firmasec-quitar").onclick = () => { firmaSecImg = ""; pintarFirmaSec(); };
 
   // ---------- configuración ----------
   $("#b-cfg").onclick = () => {
@@ -842,6 +863,8 @@
     f.rector.value = lg.rector || ""; f.cargoRector.value = lg.cargoRector || ""; f.direccionCol.value = lg.direccion || ""; f.telefonoCol.value = lg.telefono || "";
     f.ccRector.value = lg.ccRector || ""; f.correoCol.value = lg.correo || ""; f.moraPct.value = lg.moraPct ?? 10;
     firmaImg = lg.firmaImg || ""; pintarFirma();
+    f.secretaria.value = lg.secretaria || ""; f.cargoSecretaria.value = lg.cargoSecretaria || "";
+    firmaSecImg = lg.firmaSecretariaImg || ""; pintarFirmaSec();
     $("#m-cfg").hidden = false;
   };
   $("#fcfg").onsubmit = async ev => {
@@ -873,7 +896,8 @@
       fechaLimite: f.fechaLimite.value, diaPension: Number(f.diaPension.value) || 0, mediosPago: f.mediosPago.value.trim(),
       legal: { razonSocial: f.razonSocial.value.trim(), nit: f.nit.value.trim(), resolucion: f.resolucion.value.trim(), rector: f.rector.value.trim(),
         cargoRector: f.cargoRector.value.trim() || "Rector", direccion: f.direccionCol.value.trim(), telefono: f.telefonoCol.value.trim(),
-        ccRector: f.ccRector.value.trim(), correo: f.correoCol.value.trim(), moraPct: Number(f.moraPct.value) || 0, firmaImg }
+        ccRector: f.ccRector.value.trim(), correo: f.correoCol.value.trim(), moraPct: Number(f.moraPct.value) || 0, firmaImg,
+        secretaria: f.secretaria.value.trim(), cargoSecretaria: f.cargoSecretaria.value.trim() || "Secretaria", firmaSecretariaImg: firmaSecImg }
     });
     try { await Store.saveConfig(n); cfg = n; pintar(); $("#m-cfg").hidden = true; toast("Configuración guardada"); }
     catch (e) { toast("No se pudo guardar: " + e.message); }

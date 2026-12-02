@@ -254,7 +254,8 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--azul
 .hoja.folio td { padding: 2px 5px; }
 .hoja.folio td b { font-size: 7pt; }
 .hoja.folio .legal { font-size: 8pt; margin: 8px 0 4px; }
-.hoja.folio .firmas-doc { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 12px; margin-top: 14px; font-size: 7.5pt; }
+.hoja.folio .firmas-doc { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; margin-top: 14px; font-size: 7pt; }
+.hoja.folio .firma-doc small { font-size: 6.5pt; }
 .hoja.folio .firma-doc img { height: 44px; }
 .hoja.folio .firma-doc > div:first-child { height: 44px !important; }
 .hoja.folio { break-inside: avoid; page-break-inside: avoid; }

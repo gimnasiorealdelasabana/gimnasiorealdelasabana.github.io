@@ -69,7 +69,8 @@
       rector: "DESIDERIO PERDOMO ÁVILA", ccRector: "3.150.943 de Ricaurte", cargoRector: "Rector y Representante Legal",
       direccion: "Carrera 6 No. 5-05, Centro, Madrid, Cundinamarca", telefono: "300 215 3138", correo: "g.realdelasabana@gmail.com",
       moraPct: 10,
-      firmaImg: "firma-rector.png" }   // firma escaneada de rectoría (se cambia en el panel)
+      firmaImg: "firma-rector.png",   // firma escaneada de rectoría (se cambia en el panel)
+      secretaria: "", cargoSecretaria: "Secretaria", firmaSecretariaImg: "" }   // firma solo en el folio de matrícula
   };
   CONFIG_BASE.matricula = MATRICULA_BASE;
   const PREESCOLAR = ["Prejardín", "Jardín", "Transición"];

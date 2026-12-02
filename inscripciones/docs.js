@@ -28,6 +28,12 @@
     const src = legal(cfg).firmaImg;
     return src && (/^data:image\/png;base64,/.test(src) || src === "firma-rector.png") && familiaFirmo(m) ? `<img src="${esc(src)}" alt="Firma rectoría">` : `<div style="height:52px"></div>`;
   };
+  // Secretaría: firma solo el folio de matrícula; su firma escaneada aparece cuando la familia ya firmó
+  function firmaSecretaria(cfg, m) {
+    const g = legal(cfg), src = g.firmaSecretariaImg;
+    const img = src && /^data:image\/png;base64,/.test(src) && familiaFirmo(m) ? `<img src="${esc(src)}" alt="Firma secretaría">` : `<div style="height:52px"></div>`;
+    return `<div class="firma-doc">${img}<div class="linea"><b>${esc(g.secretaria || PC)}</b><br>${esc(g.cargoSecretaria || "Secretaria")} — Gimnasio Real de la Sabana</div></div>`;
+  }
   function firmaRectoria(cfg, m) {
     const g = legal(cfg);
     return `<div class="firma-doc">${imgRector(cfg, m)}<div class="linea"><b>${esc(g.rector || PC)}</b><br>${esc(g.cargoRector || "Rectoría")} — Gimnasio Real de la Sabana</div></div>`;
@@ -132,7 +138,7 @@
         <tr>${td("En caso de emergencia", i.emeNombre, 2)}${td("Teléfono", i.emeTel)}${td("Correo", m.acuCorreo || i.acuCorreo)}</tr>
       </table>
       <p class="legal">Con la firma de este folio, el estudiante y su familia formalizan la matrícula ${C.anio} en el Colegio Gimnasio Real de la Sabana; declaran conocer y aceptar el Proyecto Educativo Institucional (PEI), el Manual de Convivencia, el Sistema Institucional de Evaluación (SIEE) y el sistema de matrícula y pensiones del colegio, y que la información suministrada es veraz. Datos tratados conforme a la Ley 1581 de 2012.</p>
-      <div class="firmas-doc">${fs.map(x => firma((m.firmas || {})[x.k], x.rol, x.doc)).join("")}${firmaRectoria(cfg, m)}</div>
+      <div class="firmas-doc">${fs.map(x => firma((m.firmas || {})[x.k], x.rol, x.doc)).join("")}${firmaSecretaria(cfg, m)}${firmaRectoria(cfg, m)}</div>
     </div>`;
   }
 
