@@ -103,12 +103,12 @@
     </div>`;
   }
 
-  // ---------- FOLIO DE MATRÍCULA ----------
+  // ---------- FOLIO DE MATRÍCULA (una sola página por estudiante, con firmas al final) ----------
   function folio(i, m, a, cfg) {
     const td = (t, v, cs) => `<td${cs ? ` colspan="${cs}"` : ""}><b>${t}</b>${esc(v) || "&nbsp;"}</td>`;
-    const fs = firmantes(i, m), p = a && a.pago;
+    const fs = firmantes(i, m), rf = responsable(m);
     const conf = a && a.confirmada;
-    return `<div class="hoja">
+    return `<div class="hoja folio">
       <div class="enc"><img src="logo.jpeg" alt="">
         <div><h1>FOLIO DE MATRÍCULA N.° ${esc(m.folio || "—")}</h1><p>COLEGIO GIMNASIO REAL DE LA SABANA · ${esc(C.ciudad)}<br>Preescolar y Básica Primaria · Año lectivo ${C.anio}</p></div>
         <div class="estado-imp"><b>Folio ${esc(m.folio || "—")}</b><br>Inscripción ${esc(i.codigo)}<br>Matrícula: ${conf ? "<b>CONFIRMADA</b>" : "En revisión"}<br>${fecha(m.enviada, true)}</div>
@@ -118,22 +118,20 @@
       <table>
         <tr>${td("Nombres", [i.nombre1, i.nombre2].filter(Boolean).join(" "), 2)}${td("Apellidos", [i.apellido1, i.apellido2].filter(Boolean).join(" "), 2)}</tr>
         <tr>${td("Documento", (i.tipoDoc || "") + " " + (i.numDoc || ""))}${td("Fecha de nacimiento", i.fechaNacimiento)}${td("EPS", i.eps)}${td("RH", i.rh)}</tr>
-        <tr>${td("Grado " + C.anio, i.grado)}${td("Nivel", nivelDe(i.grado))}${td("Tipo", TIPOS[i.tipoEstudiante])}${td("Vive con", i.viveCon)}</tr>
-        <tr>${td("Dirección", i.direccion, 2)}${td("Barrio", i.barrio)}${td("Institución anterior", i.institucionAnterior)}</tr>
-        <tr>${td("Alergias", i.alergias, 2)}${td("Cuidados especiales", i.cuidados, 2)}</tr>
+        <tr>${td("Grado " + C.anio, i.grado)}${td("Nivel", nivelDe(i.grado))}${td("Tipo", i.tipoEstudiante === "continuidad" ? "Continuidad" : "Nuevo")}${td("Vive con", (i.viveCon || "") + (i.viveConOtro ? ": " + i.viveConOtro : ""))}</tr>
+        <tr>${td("Dirección", i.direccion, 2)}${td("Barrio", i.barrio)}${td("Estrato", i.estrato)}</tr>
+        <tr>${td("Vivienda", GRS.viviendaDe(i), 4)}</tr>
+        <tr>${td("Alergias / enfermedades", [i.alergias, i.enfermedades].filter(Boolean).join(" · "), 2)}${td("Cuidados especiales", i.cuidados, 2)}</tr>
       </table>
-      <h3>FAMILIA Y ACUDIENTE</h3>
+      <h3>FAMILIA, ACUDIENTE Y RESPONSABLE FINANCIERO</h3>
       <table>
         <tr>${td("Madre", i.madreNombre, 2)}${td("C.C.", i.madreCC)}${td("Celular", i.madreCel)}</tr>
         <tr>${td("Padre", i.padreNombre, 2)}${td("C.C.", i.padreCC)}${td("Celular", i.padreCel)}</tr>
         <tr>${td("Acudiente", i.acuNombre + " (" + (i.acuParentesco || "") + ")", 2)}${td("C.C.", (i.acuCC || "") + (m.acuExpedida ? " de " + m.acuExpedida : ""))}${td("Celular", i.acuTel)}</tr>
-        <tr>${td("Emergencia", i.emeNombre, 2)}${td("Teléfono", i.emeTel)}${td("Correo", m.acuCorreo || i.acuCorreo)}</tr>
+        <tr>${td("Responsable financiero", rf ? rf.nombre : i.acuNombre, 2)}${td("C.C.", rf ? rf.cc : i.acuCC)}${td("Celular", rf ? rf.tel : i.acuTel)}</tr>
+        <tr>${td("En caso de emergencia", i.emeNombre, 2)}${td("Teléfono", i.emeTel)}${td("Correo", m.acuCorreo || i.acuCorreo)}</tr>
       </table>
-      <h3>DOCUMENTOS ENTREGADOS</h3>
-      <table>${Object.values(m.docs || {}).map(d => `<tr><td>${esc(d.titulo)}</td><td>✔ Adjuntado</td></tr>`).join("") || "<tr><td>—</td></tr>"}</table>
-      <h3>PAGO DE MATRÍCULA</h3>
-      <table><tr>${td("Factura", (m.factura && m.factura.numero) || "")}${td("Valor", p && p.valor ? pesos(p.valor) : "")}${td("Fecha", p && p.fecha)}${td("Estado", p && p.estado === "aprobado" ? "Aprobado" + (p.recibo ? " · Recibo " + p.recibo : "") : "Pendiente")}</tr></table>
-      <p class="legal">Con la firma de este folio, el estudiante y su familia formalizan la matrícula ${C.anio} en el Colegio Gimnasio Real de la Sabana, aceptan el Proyecto Educativo Institucional (PEI), el Manual de Convivencia y el sistema de matrícula y pensiones del colegio, y declaran que la información suministrada es veraz. Datos tratados conforme a la Ley 1581 de 2012.</p>
+      <p class="legal">Con la firma de este folio, el estudiante y su familia formalizan la matrícula ${C.anio} en el Colegio Gimnasio Real de la Sabana; declaran conocer y aceptar el Proyecto Educativo Institucional (PEI), el Manual de Convivencia, el Sistema Institucional de Evaluación (SIEE) y el sistema de matrícula y pensiones del colegio, y que la información suministrada es veraz. Datos tratados conforme a la Ley 1581 de 2012.</p>
       <div class="firmas-doc">${fs.map(x => firma((m.firmas || {})[x.k], x.rol, x.doc)).join("")}${firmaRectoria(cfg, m)}</div>
     </div>`;
   }

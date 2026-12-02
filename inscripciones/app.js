@@ -60,7 +60,7 @@
       { titulo: "Registro civil de nacimiento del estudiante", para: "todos" },
       { titulo: "Documento de identidad del acudiente", para: "todos" },
       { titulo: "Certificado de afiliación a EPS", para: "todos" },
-      { titulo: "Carné de vacunas", para: "todos" },
+      { titulo: "Carné de vacunas", para: "todos", aplica: "preescolar_primero" },
       { titulo: "Certificado del grado anterior", para: "nuevo" }
     ],
     // Datos legales de los contratos 2027 del Gimnasio
@@ -151,6 +151,21 @@
     if (!iso) return "";
     return new Date(iso + "T12:00:00").toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(",", "");
   }
+  // ¿El documento exigido aplica para este grado?
+  const APLICA_DOC = { todos: "Todos los grados", preescolar: "Solo preescolar", preescolar_primero: "Preescolar y primero", primaria: "Solo primaria" };
+  function docAplica(d, grado) {
+    const a = d.aplica || "todos";
+    if (a === "preescolar") return PREESCOLAR.includes(grado);
+    if (a === "preescolar_primero") return PREESCOLAR.includes(grado) || grado === "Primero";
+    if (a === "primaria") return !PREESCOLAR.includes(grado);
+    return a === "todos" || a === grado;
+  }
+  // Vivienda: "Casa" o "Apartamento · Torre 3 · Apto 402 · Conjunto Los Pinos"
+  function viviendaDe(i) {
+    const tipo = i.tipoVivienda || (i.torre || i.apto ? "Apartamento" : "Casa");
+    return [tipo, tipo === "Apartamento" && i.torre && "Torre " + i.torre, tipo === "Apartamento" && i.apto && "Apto " + i.apto,
+      i.conjunto && "Conjunto " + i.conjunto].filter(Boolean).join(" · ");
+  }
   // ¿Todavía se reciben inscripciones de continuidad?
   function continuidadAbierta(cfg) {
     return !cfg.cierreContinuidad || hoyISO() <= cfg.cierreContinuidad;
@@ -223,7 +238,9 @@
       GRADOS.forEach(g => r.matricula.valores[g] = Object.assign({}, VALORES_BASE[g], (m.valores || {})[g] || {}));
       r.matricula.legal = Object.assign({}, MATRICULA_BASE.legal, m.legal || {});
       r.matricula.otrosCobros = Array.isArray(m.otrosCobros) ? m.otrosCobros : MATRICULA_BASE.otrosCobros;
-      r.matricula.documentos = Array.isArray(m.documentos) ? m.documentos : MATRICULA_BASE.documentos;
+      // documentos guardados antes de existir "aplica": el carné de vacunas solo para preescolar y primero
+      r.matricula.documentos = (Array.isArray(m.documentos) ? m.documentos : MATRICULA_BASE.documentos)
+        .map(d => d.aplica ? d : Object.assign({}, d, { aplica: /vacun/i.test(d.titulo || "") ? "preescolar_primero" : "todos" }));
       return r;
     },
 
@@ -468,7 +485,7 @@
         <tr>${td("1er. Nombre", i.nombre1)}${td("2do. Nombre", i.nombre2)}${td("1er. Apellido", i.apellido1)}${td("2do. Apellido", i.apellido2)}</tr>
         <tr>${td("Documento", (i.tipoDoc || "") + " " + (i.numDoc || ""))}${td("Expedido en", i.expedidoEn)}${td("Nacionalidad", i.nacionalidad)}${td("Lugar de nacimiento", i.lugarNacimiento)}</tr>
         <tr>${td("Fecha de nacimiento", i.fechaNacimiento)}${td("Edad", i.edad)}${td("EPS", i.eps)}${td("RH / Sisbén", (i.rh || "") + " / " + (i.sisben || ""))}</tr>
-        <tr>${td("Dirección", i.direccion, 2)}${td("Torre/bloque · Casa/Apto", [i.torre, i.apto].filter(Boolean).join(" · "))}${td("Conjunto", i.conjunto)}</tr>
+        <tr>${td("Dirección", i.direccion, 2)}${td("Vivienda", viviendaDe(i), 2)}</tr>
         <tr>${td("Barrio", i.barrio)}${td("Estrato", i.estrato)}${td("Institución anterior", i.institucionAnterior)}${td("Grado al que ingresa", i.grado)}</tr>
         <tr>${td("Tipo de estudiante", TIPOS[i.tipoEstudiante] || "", 2)}${td("Valor inscripción", i.valorInscripcion ? pesos(i.valorInscripcion) : "", 2)}</tr>
         <tr>${td("Alergias", i.alergias, 2)}${td("Enfermedades", i.enfermedades, 2)}</tr>
@@ -503,5 +520,5 @@
   }
 
   window.GRS = { C, GRADOS, ESTADOS, Store, esc, pesos, fecha, edad, nombreEst, estadoReal, telWa, hoja, imprimir, hoyISO, valorPara, TIPOS, fotoReducida, fotoSrc,
-    continuidadAbierta, fechaLarga, MESES, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
+    continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
 })();

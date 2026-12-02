@@ -99,7 +99,7 @@
     <ol class="pasos-g">
       <li>Con el mismo enlace de matrícula, ahora le aparece el <b>folio</b>. Los datos ya vienen de la inscripción: <b>no tiene que volver a escribirlos</b>.</li>
       <li>Suba una foto clara o PDF de cada documento:
-        <ul id="g-docs"><li>Registro civil de nacimiento del estudiante</li><li>Documento de identidad del acudiente</li><li>Certificado de afiliación a EPS</li><li>Carné de vacunas</li><li>Certificado del grado anterior (solo estudiantes nuevos)</li></ul></li>
+        <ul id="g-docs"><li>Registro civil de nacimiento del estudiante</li><li>Documento de identidad del acudiente</li><li>Certificado de afiliación a EPS</li><li>Carné de vacunas (solo preescolar y primero)</li><li>Certificado del grado anterior (solo estudiantes nuevos)</li></ul></li>
       <li>Responda dos preguntas: quién tiene la custodia en caso de separación y si autoriza el uso de fotos y videos del estudiante.</li>
       <li>Lea el <b>contrato educativo</b>, la <b>carta de compromiso familiar</b> y el <b>pagaré</b>. Ya están llenos con sus datos; solo debe aceptarlos.</li>
       <li>Marque <b>quiénes firman</b>. El responsable financiero y el acudiente firman siempre; el otro padre solo si lo marcan.</li>
@@ -150,7 +150,7 @@
     if (u && u.t === t) u.g.push(g); else filas.push({ g: [g], t }); });
   $("#g-totales").innerHTML = `<tr><th>Grado</th><th style="text-align:right">Total factura</th></tr>` +
     filas.map(f => `<tr><td>${esc(f.g.length > 2 ? f.g[0] + " a " + f.g[f.g.length - 1] : f.g.join(" y "))}</td><td class="n">${pesos(f.t)}</td></tr>`).join("");
-  $("#g-docs").innerHTML = (mt.documentos || []).map(d => `<li>${esc(d.titulo)}${d.para === "nuevo" ? " (solo estudiantes nuevos)" : d.para === "continuidad" ? " (solo continuidad)" : ""}</li>`).join("");
+  $("#g-docs").innerHTML = (mt.documentos || []).map(d => `<li>${esc(d.titulo)}${d.para === "nuevo" ? " (solo estudiantes nuevos)" : d.para === "continuidad" ? " (solo continuidad)" : ""}${d.aplica && d.aplica !== "todos" ? " (" + GRS.APLICA_DOC[d.aplica].replace(/^Solo /, "solo ").replace(/^Preescolar/, "solo preescolar") + ")" : ""}</li>`).join("");
 })();
 </script>
 </body>

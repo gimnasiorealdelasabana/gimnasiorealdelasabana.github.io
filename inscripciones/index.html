@@ -98,9 +98,14 @@
           <div class="sub">Residencia</div>
           <div class="c8"><label class="f">Dirección <span class="req">*</span></label><input name="direccion" required></div>
           <div class="c4"><label class="f">Barrio <span class="req">*</span></label><input name="barrio" required></div>
-          <div class="c4"><label class="f">Nombre del conjunto</label><input name="conjunto"></div>
-          <div class="c3"><label class="f">Torre / bloque</label><input name="torre"></div>
-          <div class="c3"><label class="f">Casa / Apto</label><input name="apto"></div>
+          <div class="c12"><label class="f">Tipo de vivienda <span class="req">*</span></label>
+            <div class="chips">
+              <label><input type="radio" name="tipoVivienda" value="Casa" required> Casa</label>
+              <label><input type="radio" name="tipoVivienda" value="Apartamento"> Apartamento</label>
+            </div></div>
+          <div class="c4" data-viv="apto"><label class="f">Torre / bloque <span class="req">*</span></label><input name="torre"></div>
+          <div class="c4" data-viv="apto"><label class="f">Apartamento <span class="req">*</span></label><input name="apto"></div>
+          <div class="c4"><label class="f">Nombre del conjunto <small style="font-weight:400">(si aplica)</small></label><input name="conjunto"></div>
           <div class="c3" style="grid-column: span 2"><label class="f">Estrato</label>
             <select name="estrato"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
 
@@ -306,6 +311,14 @@
   const F = $("#form");
   F.fechaNacimiento.onchange = () => { $("#edad-txt").textContent = edad(F.fechaNacimiento.value); };
   F.fechaNacimiento.max = GRS.hoyISO();
+  // Tipo de vivienda: torre y apartamento solo (y obligatorios) si es apartamento
+  const pintarVivienda = () => {
+    const apto = (document.querySelector('input[name="tipoVivienda"]:checked') || {}).value === "Apartamento";
+    $$("[data-viv=apto]").forEach(d => d.hidden = !apto);
+    F.torre.required = apto; F.apto.required = apto;
+  };
+  $$('input[name="tipoVivienda"]').forEach(r => r.addEventListener("change", pintarVivienda));
+  pintarVivienda();
   $$('input[name="viveCon"]').forEach(r => r.onchange = () => {
     const otro = F.viveCon.value === "Otro";
     $("#vive-otro").hidden = !otro; F.viveConOtro.required = otro;
@@ -403,6 +416,7 @@
       else if (el.type === "checkbox") el.checked = !!v; else el.value = v;
     });
     if (F.viveCon.value === "Otro") $("#vive-otro").hidden = false;
+    pintarVivienda();
     if (F.fechaNacimiento.value) $("#edad-txt").textContent = edad(F.fechaNacimiento.value);
     sel.onchange();
   } catch (e) {}

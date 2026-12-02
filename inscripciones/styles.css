@@ -242,3 +242,20 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--azul
 /* ---------- aviso destacado (fecha límite) ---------- */
 .destacado { background: var(--rojo); color: #fff; border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; font-size: 15.5px; box-shadow: 0 6px 20px rgba(211, 24, 43, .28); text-align: center; line-height: 1.5; }
 .destacado .fecha { display: block; font-family: "Merriweather", Georgia, serif; font-size: 22px; font-weight: 700; margin: 6px 0; text-transform: uppercase; letter-spacing: .02em; }
+
+/* ---------- folio de matrícula: una página por estudiante ---------- */
+.hoja.folio { font-size: 9pt; }
+.hoja.folio .enc { padding-bottom: 6px; margin-bottom: 6px; }
+.hoja.folio .enc h1 { font-size: 14pt; }
+.hoja.folio .enc p, .hoja.folio .estado-imp { font-size: 8.5pt; }
+.hoja.folio .foto-imp { width: 24mm; height: 31mm; }
+.hoja.folio h3 { font-size: 9.5pt; margin: 8px 0 3px; padding: 2px 8px; }
+.hoja.folio table { font-size: 9pt; }
+.hoja.folio td { padding: 2px 5px; }
+.hoja.folio td b { font-size: 7pt; }
+.hoja.folio .legal { font-size: 8pt; margin: 8px 0 4px; }
+.hoja.folio .firmas-doc { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 12px; margin-top: 14px; font-size: 7.5pt; }
+.hoja.folio .firma-doc img { height: 44px; }
+.hoja.folio .firma-doc > div:first-child { height: 44px !important; }
+.hoja.folio { break-inside: avoid; page-break-inside: avoid; }
+.hoja.folio + .hoja.folio { break-before: page; page-break-before: always; }

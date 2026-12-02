@@ -80,6 +80,7 @@
     <div class="der">
       <button id="b-link">🔗 Copiar link</button>
       <button id="b-wa">📲 Enviar a padres</button>
+      <button id="b-folios" title="Imprime un folio por página (si hay un grado elegido en el filtro, solo ese grado)">🖨️ Folios</button>
       <button id="b-cartera">💰 Cartera <span class="anio"></span></button>
       <button id="b-csv">⬇️ Excel (CSV)</button>
       <button id="b-cfg">⚙️ Configuración</button>
@@ -534,6 +535,16 @@
     return id;
   }
 
+  // ---------- imprimir todos los folios (uno por página) ----------
+  $("#b-folios").onclick = () => {
+    const gra = $("#f-gra").value;
+    const conFolio = lista.filter(i => mats[i.codigo] && mats[i.codigo].enviada && (!gra || i.grado === gra))
+      .sort((x, y) => GRADOS.indexOf(x.grado) - GRADOS.indexOf(y.grado) || (x.apellido1 || "").localeCompare(y.apellido1 || "") || (x.nombre1 || "").localeCompare(y.nombre1 || ""));
+    if (!conFolio.length) { toast(gra ? "No hay folios enviados de " + gra : "Aún no hay folios enviados"); return; }
+    if (!confirm(`¿Imprimir ${conFolio.length} folio(s)${gra ? " de " + gra : ""}? Sale uno por página, ordenados por grado y apellido.`)) return;
+    imprimir(conFolio.map(i => DOCS.folio(i, mats[i.codigo], adms[i.codigo], cfg)).join(""));
+  };
+
   // ---------- cartera del año ----------
   let cartera = [];
   $("#b-cartera").onclick = async () => {
@@ -668,7 +679,7 @@
         ${d("Fecha de nacimiento", i.fechaNacimiento + (i.edad ? " (" + i.edad + ")" : ""))}${d("Lugar de nacimiento / Nacionalidad", [i.lugarNacimiento, i.nacionalidad].filter(Boolean).join(" · "))}
         ${d("EPS · RH · Sisbén", [i.eps, i.rh, i.sisben].filter(Boolean).join(" · "))}${d("Grado al que ingresa", i.grado)}
         ${d("Tipo de estudiante", TIPOS[i.tipoEstudiante])}${d("Valor inscripción", i.valorInscripcion ? pesos(i.valorInscripcion) : "")}
-        ${d("Dirección", [i.direccion, i.torre && "Torre " + i.torre, i.apto && "Apto " + i.apto, i.conjunto].filter(Boolean).join(", "))}${d("Barrio · Estrato", [i.barrio, i.estrato && "Estrato " + i.estrato].filter(Boolean).join(" · "))}
+        ${d("Dirección", i.direccion)}${d("Vivienda", GRS.viviendaDe(i))}${d("Barrio · Estrato", [i.barrio, i.estrato && "Estrato " + i.estrato].filter(Boolean).join(" · "))}
         ${d("Institución anterior", i.institucionAnterior)}${d("Vive con", i.viveCon + (i.viveConOtro ? ": " + i.viveConOtro : ""))}
         <h4>Salud</h4>
         ${d("Alergias", i.alergias)}${d("Enfermedades", i.enfermedades)}${d("Cuidados especiales", i.cuidados)}${d("Rechazo de alimentos", i.rechazoAlimento)}
@@ -811,9 +822,10 @@
     $("#b-add-otro").onclick = () => $("#cfg-otros").insertAdjacentHTML("beforeend", filaOtro({}));
     const filaDoc = d => `<tr data-docr><td><input data-dk="titulo" value="${esc(d.titulo || "")}" placeholder="Ej.: Registro civil"></td>
       <td><select data-dk="para"><option value="todos">Todos</option><option value="nuevo" ${d.para === "nuevo" ? "selected" : ""}>Solo estudiantes nuevos</option><option value="continuidad" ${d.para === "continuidad" ? "selected" : ""}>Solo continuidad</option></select></td>
+      <td><select data-dk="aplica">${Object.entries(GRS.APLICA_DOC).map(([k, t]) => `<option value="${k}" ${(d.aplica || "todos") === k ? "selected" : ""}>${t}</option>`).join("")}</select></td>
       <td><button type="button" class="mini-btn" data-del>🗑</button></td></tr>`;
-    $("#cfg-docs").innerHTML = `<tr><th>Documento</th><th>Lo entregan</th><th></th></tr>` + (mt.documentos || []).map(filaDoc).join("");
-    $("#b-add-doc").onclick = () => $("#cfg-docs").insertAdjacentHTML("beforeend", filaDoc({ para: "todos" }));
+    $("#cfg-docs").innerHTML = `<tr><th>Documento</th><th>Lo entregan</th><th>Grados</th><th></th></tr>` + (mt.documentos || []).map(filaDoc).join("");
+    $("#b-add-doc").onclick = () => $("#cfg-docs").insertAdjacentHTML("beforeend", filaDoc({ para: "todos", aplica: "todos" }));
     [$("#cfg-otros"), $("#cfg-docs")].forEach(t => t.onclick = e => { if (e.target.matches("[data-del]")) e.target.closest("tr").remove(); });
     f.fechaLimite.value = mt.fechaLimite || ""; f.diaPension.value = mt.diaPension || ""; f.mediosPago.value = mt.mediosPago || "";
     f.razonSocial.value = lg.razonSocial || ""; f.nit.value = lg.nit || ""; f.resolucion.value = lg.resolucion || "";
@@ -844,7 +856,7 @@
     const otrosCobros = $$("#cfg-otros tr[data-otro]").map(tr => {
       const o = {}; tr.querySelectorAll("[data-ok]").forEach(x => o[x.dataset.ok] = x.dataset.ok === "valor" ? Number(x.value) || 0 : x.value.trim()); return o;
     }).filter(o => o.nombre && o.valor > 0);
-    const documentos = $$("#cfg-docs tr[data-docr]").map(tr => ({ titulo: tr.querySelector("[data-dk=titulo]").value.trim(), para: tr.querySelector("[data-dk=para]").value }))
+    const documentos = $$("#cfg-docs tr[data-docr]").map(tr => ({ titulo: tr.querySelector("[data-dk=titulo]").value.trim(), para: tr.querySelector("[data-dk=para]").value, aplica: tr.querySelector("[data-dk=aplica]").value }))
       .filter(d => d.titulo);
     n.matricula = Object.assign({}, cfg.matricula, {
       abierta: f.matAbierta.checked, valores, otrosCobros, documentos,
