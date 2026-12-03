@@ -8,11 +8,11 @@
     "Primero", "Segundo", "Tercero", "Cuarto", "Quinto"];
 
   // Estudiantes nuevos: llenan el formulario y pagan la inscripción como todos; después del pago
-  // tienen entrevista con psicología y solo si son admitidos queda el cupo guardado (y siguen a la matrícula).
-  // En la base: estado "guardado" (pagó) + entrevista = { estado: pendiente|admitido|noadmitido }
+  // quedan con cupo guardado y siguen a la matrícula; la entrevista con psicología es diagnóstica e
+  // informativa y se hace después (no detiene el proceso). Solo en un caso excepcional se niega el cupo.
+  // En la base: estado "guardado" (pagó) + entrevista = { estado: pendiente|realizada|noadmitido }
   const ESTADOS = {
-    entrevista: { txt: "Pendiente de entrevista", cls: "st-pend" },
-    noadmitido: { txt: "No admitido", cls: "st-lib" },
+    noadmitido: { txt: "Cupo negado (caso excepcional)", cls: "st-lib" },
     pendiente: { txt: "Pendiente de pago", cls: "st-pend" },
     guardado:  { txt: "Cupo guardado",     cls: "st-ok" },
     vencido:   { txt: "Plazo vencido",     cls: "st-venc" },
@@ -115,8 +115,7 @@
     return [i.nombre1, i.nombre2, i.apellido1, i.apellido2].filter(Boolean).join(" ");
   }
   function estadoReal(i) {
-    if (i.estado === "guardado" && i.entrevista && i.entrevista.estado !== "admitido")
-      return i.entrevista.estado === "noadmitido" ? "noadmitido" : "entrevista";
+    if (i.estado === "guardado" && i.entrevista && i.entrevista.estado === "noadmitido") return "noadmitido";
     if (i.estado === "pendiente" && i.venceEl && new Date() > new Date(i.venceEl)) return "vencido";
     return i.estado;
   }

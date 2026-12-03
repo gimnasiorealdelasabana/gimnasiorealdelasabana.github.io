@@ -259,7 +259,7 @@
     const k = (id, n, l, color) => `<div class="kpi ${filtroKpi === id ? "on" : ""}" data-k="${id}"><div class="n" style="color:${color}">${n}</div><div class="l">${l}</div></div>`;
     $("#kpis").innerHTML =
       k("", c.todas, "Inscripciones", "var(--azul)") +
-      k("entrevista", c.entrevista, "Pendientes de entrevista (nuevos)", "var(--azul)") +
+      k("e:pend", lista.filter(entPendiente).length, "Entrevistas de psicología por hacer (nuevos)", "var(--azul)") +
       k("pendiente", c.pendiente, "Pendientes de pago", "var(--alerta)") +
       k("guardado", c.guardado, "Cupos guardados", "var(--ok)") +
       k("vencido", c.vencido, "Plazo vencido", "var(--rojo)");
@@ -270,9 +270,11 @@
     $("#kpis-mat").innerHTML = `<div class="kpi" style="cursor:default"><div class="n" style="font-size:22px;color:var(--ok)">${pesos(recaudo)}</div><div class="l">Recaudado inscripciones</div></div>` +
       km("m:pago", cm.pago, "Pagos de matrícula por revisar", "var(--alerta)") +
       km("m:folio", cm.folio, "Folios por revisar", "var(--alerta)") + km("m:matriculado", cm.matriculado, "Matriculados " + C.anio, "var(--ok)");
-    $$(".kpi[data-k]").forEach(d => d.onclick = () => { filtroKpi = d.dataset.k; $("#f-est").value = filtroKpi.startsWith("m:") ? "" : filtroKpi; pintarLista(); pintarKpis(); });
+    $$(".kpi[data-k]").forEach(d => d.onclick = () => { filtroKpi = d.dataset.k; $("#f-est").value = /^[me]:/.test(filtroKpi) ? "" : filtroKpi; pintarLista(); pintarKpis(); });
   }
 
+  // Estudiante nuevo con cupo guardado al que aún no se le hace la entrevista (informativa)
+  const entPendiente = i => estadoReal(i) === "guardado" && i.entrevista && i.entrevista.estado === "pendiente";
   // Etapa de la matrícula de una inscripción con cupo guardado
   function etapaMat(i) {
     if (estadoReal(i) !== "guardado") return null;
@@ -293,20 +295,21 @@
       const cup = Number(cfg.cupos[g]) || 0;
       const gu = lista.filter(i => i.grado === g && estadoReal(i) === "guardado").length;
       const pe = lista.filter(i => i.grado === g && estadoReal(i) === "pendiente").length;
-      const en = lista.filter(i => i.grado === g && estadoReal(i) === "entrevista").length;
+      const en = lista.filter(i => i.grado === g && entPendiente(i)).length;
       tc += cup; tg += gu; tp += pe; te += en;
       const disp = cup - gu, pct = cup ? Math.min(100, gu / cup * 100) : 0;
       filas += `<tr><td><b>${g}</b></td><td>${cup}</td><td>${gu}</td><td>${pe}</td><td>${en}</td>
         <td style="font-weight:800;color:${disp <= 0 ? "var(--rojo)" : "var(--ok)"}">${disp <= 0 ? "Lleno" : disp}</td>
         <td><div class="barra"><i style="width:${pct}%"></i></div></td></tr>`;
     });
-    $("#t-cupos").innerHTML = `<thead><tr><th>Grado</th><th>Cupos</th><th>Guardados (pagos)</th><th>Pendientes de pago</th><th>En entrevista</th><th>Disponibles</th><th>Ocupación</th></tr></thead>
+    $("#t-cupos").innerHTML = `<thead><tr><th>Grado</th><th>Cupos</th><th>Guardados (pagos)</th><th>Pendientes de pago</th><th>Entrevista por hacer</th><th>Disponibles</th><th>Ocupación</th></tr></thead>
       <tbody>${filas}<tr style="font-weight:800"><td>Total</td><td>${tc}</td><td>${tg}</td><td>${tp}</td><td>${te}</td><td>${tc - tg}</td><td></td></tr></tbody>`;
   }
 
   function filtrada() {
     const q = $("#q").value.trim().toLowerCase(), est = $("#f-est").value, gra = $("#f-gra").value;
     const fm = filtroKpi.startsWith("m:") ? filtroKpi.slice(2) : "";
+    if (filtroKpi === "e:pend") return lista.filter(entPendiente);
     return lista.filter(i => {
       if (fm) { const e = etapaMat(i); if (!e || e.k !== fm) return false; }
       if (est && estadoReal(i) !== est) return false;
@@ -648,45 +651,46 @@
     const d = (t, v) => `<div><b>${t}</b>${esc(v) || "—"}</div>`;
     const hoy = GRS.hoyISO();
     const waAcu = telWa(i.acuTel);
-    const ent = i.entrevista || null, admitido = !!(ent && ent.estado === "admitido");
+    const ent = i.entrevista || null, entHecha = !!(ent && (ent.estado === "realizada" || ent.estado === "admitido"));
     const citaTxt = ent && ent.cita ? new Date(ent.cita).toLocaleString("es-CO", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) : "";
     const valorIns = pesos(i.valorInscripcion || valorPara(i.tipoEstudiante, cfg));
     let msgRec = "", lblRec = "";
-    if (est === "guardado") { lblRec = admitido ? "Avisar admisión" : "Confirmar cupo";
-      msgRec = admitido
-        ? `Hola ${i.acuNombre}. ¡Buenas noticias! Después de la entrevista con psicología, ${nombreEst(i)} fue ADMITIDO(A) para ${i.grado} ${C.anio} en el Colegio Gimnasio Real de la Sabana y su cupo quedó GUARDADO. Muy pronto le enviaremos la factura de matrícula. Código: ${i.codigo}. ¡Bienvenidos!`
-        : `Hola ${i.acuNombre}. Le confirmamos que el cupo de ${nombreEst(i)} para ${i.grado} ${C.anio} en el Gimnasio Real de la Sabana quedó GUARDADO. Código: ${i.codigo}. ¡Bienvenidos!`; }
-    else if (est === "entrevista") { lblRec = citaTxt ? "Citar a entrevista" : "Pedir disponibilidad para la entrevista";
-      msgRec = citaTxt
-        ? `Hola ${i.acuNombre}. Recibimos la inscripción y el pago de ${nombreEst(i)} para ${i.grado} ${C.anio} en el Colegio Gimnasio Real de la Sabana. El siguiente paso es la entrevista con psicología: los esperamos el ${citaTxt} en la Carrera 6 No. 5-05, Centro, Madrid. Por favor asista con el estudiante. Código de inscripción: ${i.codigo}.`
-        : `Hola ${i.acuNombre}. Recibimos la inscripción y el pago de ${nombreEst(i)} para ${i.grado} ${C.anio} en el Colegio Gimnasio Real de la Sabana. El siguiente paso es una entrevista con psicología. ¿Qué día y hora le queda bien para asistir con el estudiante? Código de inscripción: ${i.codigo}.`; }
-    else if (est === "noadmitido") { lblRec = "Informar resultado";
-      msgRec = `Hola ${i.acuNombre}. Agradecemos su interés en el Colegio Gimnasio Real de la Sabana y su asistencia a la entrevista. En esta ocasión no es posible continuar con el proceso de inscripción de ${nombreEst(i)}. Si desea más información, con gusto lo atendemos en la rectoría.`; }
+    if (est === "guardado") { lblRec = "Confirmar cupo";
+      msgRec = `Hola ${i.acuNombre}. Le confirmamos que el cupo de ${nombreEst(i)} para ${i.grado} ${C.anio} en el Gimnasio Real de la Sabana quedó GUARDADO. Código: ${i.codigo}.${ent && !entHecha ? " Próximamente lo citaremos a una entrevista con psicología, de carácter diagnóstico e informativo, para conocer mejor al estudiante." : ""} ¡Bienvenidos!`; }
+    else if (est === "noadmitido") { lblRec = "Informar decisión";
+      msgRec = `Hola ${i.acuNombre}. Agradecemos su interés en el Colegio Gimnasio Real de la Sabana. Después de revisar el caso de ${nombreEst(i)}, en esta ocasión no es posible continuar con el proceso. Con gusto lo atendemos en la rectoría para darle más información.`; }
     else if (est === "pendiente" || est === "vencido") { lblRec = "Recordar pago";
-      msgRec = `Hola ${i.acuNombre}. Le recordamos que la inscripción de ${nombreEst(i)} para ${i.grado} ${C.anio} (código ${i.codigo}) está PENDIENTE DE PAGO. Acérquese a ${cfg.lugarPago} y cancele la inscripción (${valorIns}) en efectivo antes del ${fecha(i.venceEl)}. ${String(cfg.horario || "").replace(/[.]$/, "")}.${ent ? " Después del pago le programaremos la entrevista con psicología." : ""} Gimnasio Real de la Sabana.`; }
+      msgRec = `Hola ${i.acuNombre}. Le recordamos que la inscripción de ${nombreEst(i)} para ${i.grado} ${C.anio} (código ${i.codigo}) está PENDIENTE DE PAGO. Acérquese a ${cfg.lugarPago} y cancele la inscripción (${valorIns}) en efectivo antes del ${fecha(i.venceEl)}. ${String(cfg.horario || "").replace(/[.]$/, "")}. Gimnasio Real de la Sabana.`; }
+    // cita de la entrevista informativa (estudiantes nuevos)
+    const msgCita = !ent || entHecha || est === "noadmitido" ? "" : citaTxt
+      ? `Hola ${i.acuNombre}. Lo esperamos con ${nombreEst(i)} para la entrevista con psicología el ${citaTxt} en la Carrera 6 No. 5-05, Centro, Madrid. Es una entrevista de carácter diagnóstico e informativo para conocer mejor al estudiante y acompañar su proceso. Colegio Gimnasio Real de la Sabana.`
+      : `Hola ${i.acuNombre}. Para conocer mejor a ${nombreEst(i)} y acompañar su proceso, queremos programar una entrevista con psicología (diagnóstica e informativa). ¿Qué día y hora le queda bien para asistir con el estudiante? Colegio Gimnasio Real de la Sabana.`;
 
     let acciones = "";
     const hora = ent && ent.cita ? (d0 => new Date(d0.getTime() - d0.getTimezoneOffset() * 6e4).toISOString().slice(0, 16))(new Date(ent.cita)) : "";
-    if (i.estado === "guardado" && admitido) acciones = `<div class="aviso aviso-ok">🧠 Admitido después de la entrevista con psicología${ent.fecha ? " el " + fecha(ent.fecha) : ""}.</div>`;
-    if (est === "entrevista") acciones += `
+    if (est === "guardado" && entHecha) acciones = `<div class="aviso aviso-ok">🧠 Entrevista con psicología realizada${ent.fecha ? " el " + fecha(ent.fecha) : ""}.</div>`;
+    if (est === "guardado" && ent && !entHecha) acciones += `
       <form class="pago-box" id="fentrev" style="background:var(--azul-suave);border-color:#ccd7ee">
-        <h3 style="margin:0 0 6px;color:var(--azul)">🧠 Entrevista con psicología (estudiante nuevo)</h3>
-        <p class="nota" style="margin:0 0 10px">La inscripción ya está pagada. Solo si el estudiante es admitido queda el cupo guardado y sigue a la matrícula. Las observaciones de la entrevista guárdelas en los registros de psicología, no aquí.</p>
+        <h3 style="margin:0 0 6px;color:var(--azul)">🧠 Entrevista con psicología (diagnóstica e informativa)</h3>
+        <p class="nota" style="margin:0 0 10px">No detiene el proceso: el estudiante ya tiene cupo guardado y puede matricularse. Programe la cita y márquela como realizada. Las observaciones guárdelas en los registros de psicología, no aquí.</p>
         <div class="grid">
           <div class="c6"><label class="f">Fecha y hora de la entrevista</label><input name="cita" type="datetime-local" value="${esc(hora)}"></div>
           <div class="c6"><label class="f">Quién la realiza</label><input name="psico" value="${esc((ent && ent.psico) || localStorage.getItem("grs_psico") || "")}" placeholder="Psicología"></div>
         </div>
         <div class="acciones" style="margin-top:12px;justify-content:flex-start">
           <button type="submit" class="btn btn-s">💾 Guardar cita</button>
-          <button type="button" class="btn btn-ok" id="e-admitir">✓ Admitido: cupo guardado</button>
-          <button type="button" class="btn btn-s" id="e-noadmitir" style="color:var(--rojo)">✕ No admitido</button>
+          ${waAcu ? `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${waAcu}?text=${encodeURIComponent(msgCita)}">📲 ${citaTxt ? "Citar a entrevista" : "Pedir disponibilidad"}</a>` : ""}
+          <button type="button" class="btn btn-a" id="e-admitir">✓ Entrevista realizada</button>
         </div>
+        <details style="margin-top:10px"><summary class="nota" style="cursor:pointer">Caso excepcional</summary>
+          <p class="nota" style="margin:6px 0">Solo en un caso muy grave, con decisión de rectoría, se puede negar el cupo. No se puede si la matrícula ya fue confirmada.</p>
+          <button type="button" class="btn btn-s" id="e-noadmitir" style="color:var(--rojo)">✕ Negar el cupo (caso excepcional)</button></details>
       </form>`;
     else if (est === "noadmitido") acciones += `
-      <div class="pago-box" style="background:#f3f4f6;border-color:var(--linea)"><b>🧠 Entrevista: no admitido</b>${ent.fecha ? " — " + fecha(ent.fecha, true) : ""}${ent.por ? " · " + esc(ent.por) : ""}
-        <div class="acciones" style="margin-top:10px;justify-content:flex-start"><button type="button" class="btn btn-s" id="e-revertir">Volver a «pendiente de entrevista»</button></div></div>`;
+      <div class="pago-box" style="background:#f3f4f6;border-color:var(--linea)"><b>⚠️ Cupo negado (caso excepcional)</b>${ent.fecha ? " — " + fecha(ent.fecha, true) : ""}${ent.por ? " · " + esc(ent.por) : ""}
+        <div class="acciones" style="margin-top:10px;justify-content:flex-start"><button type="button" class="btn btn-s" id="e-revertir">Deshacer: devolver el cupo</button></div></div>`;
     else if (i.estado === "pendiente") acciones = `
-      ${ent ? `<div class="aviso aviso-i">🧠 Estudiante nuevo: después de registrar el pago pasa a <b>entrevista con psicología</b>.</div>` : ""}
+      ${ent ? `<div class="aviso aviso-i">🧠 Estudiante nuevo: con el pago queda el cupo guardado; luego se programa la <b>entrevista con psicología</b> (informativa).</div>` : ""}
       <form class="pago-box" id="fpago">
         <h3 style="margin:0 0 10px;color:var(--ok)">💵 Registrar pago en efectivo</h3>
         <div class="grid">
@@ -695,7 +699,7 @@
           <div class="c3"><label class="f">Fecha *</label><input name="fecha" type="date" required value="${hoy}" max="${hoy}"></div>
           <div class="c3"><label class="f">Recibió *</label><input name="recibio" required value="${esc(localStorage.getItem("grs_recibio") || "")}"></div>
         </div>
-        <div class="acciones" style="margin-top:12px"><span></span><button class="btn btn-ok">✓ Confirmar pago${ent ? " (sigue la entrevista)" : " y guardar cupo"}</button></div>
+        <div class="acciones" style="margin-top:12px"><span></span><button class="btn btn-ok">✓ Confirmar pago y guardar cupo</button></div>
       </form>`;
     if (i.estado === "guardado" && i.pago) acciones += `
       <div class="pago-box"><b>✅ Pago registrado</b> — Recibo No. ${esc(i.pago.recibo)} · ${pesos(i.pago.valor)} · ${fecha(i.pago.fecha)} · Recibió: ${esc(i.pago.recibio)}<br>
@@ -736,7 +740,7 @@
         ${d("Emergencia", i.emeNombre)}${d("Teléfono emergencia", i.emeTel)}
         <h4>Registro</h4>
         ${d("Diligenciado por", i.firmaNombre + " (" + i.firmaParentesco + ")")}${d("Fecha", fecha(i.creado, true))}
-        ${d("Plazo de pago", fecha(i.venceEl))}${ent ? d("Entrevista", ({ pendiente: "Pendiente", admitido: "Admitido", noadmitido: "No admitido" })[ent.estado] + (citaTxt ? " · cita: " + citaTxt : "")) : ""}${d("Última modificación", i.modificado ? fecha(i.modificado, true) + (i.nota ? " — " + i.nota : "") : "")}
+        ${d("Plazo de pago", fecha(i.venceEl))}${ent ? d("Entrevista", ({ pendiente: "Por hacer", realizada: "Realizada", admitido: "Realizada", noadmitido: "Cupo negado (excepcional)" })[ent.estado] + (citaTxt ? " · cita: " + citaTxt : "")) : ""}${d("Última modificación", i.modificado ? fecha(i.modificado, true) + (i.nota ? " — " + i.nota : "") : "")}
       </div>`;
     $("#m-det").hidden = false;
     const usuario = Store.usuario();
@@ -764,7 +768,7 @@
       if (dup && !confirm(`El recibo ${recibo} ya está registrado en ${nombreEst(dup)}. ¿Continuar de todas formas?`)) return;
       localStorage.setItem("grs_recibio", fp.recibio.value.trim());
       cambiar({ estado: "guardado", pago: { recibo, valor: Number(fp.valor.value), fecha: fp.fecha.value, recibio: fp.recibio.value.trim(), registrado: new Date().toISOString(), registradoPor: usuario } },
-        i.entrevista ? "Pago registrado ✓ — sigue la entrevista con psicología" : "Pago registrado: cupo guardado ✓");
+        i.entrevista ? "Pago registrado: cupo guardado ✓ — programe la entrevista con psicología" : "Pago registrado: cupo guardado ✓");
     };
     const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
     // ---- entrevista con psicología ----
@@ -775,17 +779,18 @@
       cambiar({ entrevista: datosEnt() }, "Cita guardada — envíela con el botón verde de WhatsApp");
     };
     on("#e-admitir", () => {
-      if (!confirm(`¿${nombreEst(i)} fue ADMITIDO(A) después de la entrevista?\n\nQueda con CUPO GUARDADO y puede seguir a la matrícula.`)) return;
-      cambiar({ entrevista: Object.assign(datosEnt(), { estado: "admitido", fecha: new Date().toISOString(), por: usuario }), nota: "Admitido tras entrevista" },
+      if (!confirm(`¿Marcar como realizada la entrevista con psicología de ${nombreEst(i)}?`)) return;
+      cambiar({ entrevista: Object.assign(datosEnt(), { estado: "realizada", fecha: new Date().toISOString(), por: usuario }), nota: "Entrevista de psicología realizada" },
         "Admitido ✓ — avísele a la familia con el botón verde de WhatsApp");
     });
     on("#e-noadmitir", () => {
-      if (!confirm(`¿Confirmar que ${nombreEst(i)} NO fue admitido(a)?`)) return;
-      cambiar({ entrevista: Object.assign(datosEnt(), { estado: "noadmitido", fecha: new Date().toISOString(), por: usuario }), nota: "No admitido tras entrevista" }, "Registrado como no admitido");
+      if (adms[i.codigo] && adms[i.codigo].confirmada) { alert("La matrícula ya fue confirmada: no se puede negar el cupo desde aquí."); return; }
+      if (!confirm(`CASO EXCEPCIONAL\n\n¿Negar el cupo de ${nombreEst(i)}? Deja de contar como cupo ocupado y la familia ya no podrá seguir con la matrícula.`)) return;
+      cambiar({ entrevista: Object.assign(datosEnt(), { estado: "noadmitido", fecha: new Date().toISOString(), por: usuario }), nota: "Cupo negado (caso excepcional)" }, "Cupo negado (caso excepcional)");
     });
     on("#e-revertir", () => {
-      if (!confirm("¿Volver a «pendiente de entrevista»?")) return;
-      cambiar({ entrevista: { estado: "pendiente", cita: ent.cita || "", psico: ent.psico || "" }, nota: "Entrevista reabierta" }, "Volvió a pendiente de entrevista");
+      if (!confirm("¿Devolver el cupo? Vuelve a cupo guardado con la entrevista por hacer.")) return;
+      cambiar({ entrevista: { estado: "pendiente", cita: ent.cita || "", psico: ent.psico || "" }, nota: "Cupo devuelto" }, "Cupo devuelto");
     });
     on("#d-ampliar", () => {
       const n = prompt("¿Cuántos días más de plazo, contados desde hoy?", "5"); if (!n || isNaN(n)) return;
@@ -934,7 +939,7 @@
   };
 
   // ---------- compartir / exportar ----------
-  const textoPadres = () => `🏫 *Colegio Gimnasio Real de la Sabana* — Madrid, Cundinamarca\n\nApreciados padres de familia: ya están abiertas las *inscripciones ${C.anio}* para Preescolar y Primaria.\n\n📝 Diligencie el formulario en línea aquí:\n${linkForm}\n\n👨‍👩‍👧 *Estudiantes de continuidad:* inscríbanse a más tardar el *${GRS.fechaLarga(cfg.cierreContinuidad)}*; luego esos cupos se habilitan para estudiantes nuevos.\n🧠 *Estudiantes nuevos:* después de inscribirse los citamos a una entrevista con psicología; si es admitido, sigue el pago.\n\n💵 El cupo queda *guardado* al cancelar la inscripción en efectivo en ${cfg.lugarPago} (estudiantes nuevos ${pesos(cfg.valorNuevo)}, estudiantes de continuidad ${pesos(cfg.valorContinuidad)}) dentro de los ${cfg.diasPlazo} días siguientes. Si no se paga a tiempo, el cupo puede asignarse a otro estudiante.\n\n📖 Guía paso a paso: ${linkForm}guia.html\n\n¡Gracias por elegirnos!`;
+  const textoPadres = () => `🏫 *Colegio Gimnasio Real de la Sabana* — Madrid, Cundinamarca\n\nApreciados padres de familia: ya están abiertas las *inscripciones ${C.anio}* para Preescolar y Primaria.\n\n📝 Diligencie el formulario en línea aquí:\n${linkForm}\n\n👨‍👩‍👧 *Estudiantes de continuidad:* inscríbanse a más tardar el *${GRS.fechaLarga(cfg.cierreContinuidad)}*; luego esos cupos se habilitan para estudiantes nuevos.\n🧠 *Estudiantes nuevos:* con el pago de la inscripción queda el cupo guardado; luego los citamos a una entrevista con psicología (diagnóstica e informativa).\n\n💵 El cupo queda *guardado* al cancelar la inscripción en efectivo en ${cfg.lugarPago} (estudiantes nuevos ${pesos(cfg.valorNuevo)}, estudiantes de continuidad ${pesos(cfg.valorContinuidad)}) dentro de los ${cfg.diasPlazo} días siguientes. Si no se paga a tiempo, el cupo puede asignarse a otro estudiante.\n\n📖 Guía paso a paso: ${linkForm}guia.html\n\n¡Gracias por elegirnos!`;
   $("#b-link").onclick = async () => {
     try { await navigator.clipboard.writeText(linkForm); toast("Link copiado: " + linkForm); }
     catch (e) { prompt("Copie el link del formulario:", linkForm); }
