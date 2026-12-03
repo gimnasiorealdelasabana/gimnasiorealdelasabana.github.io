@@ -183,7 +183,7 @@
 <div class="modal" id="m-cartera" hidden>
   <div class="card" style="max-width:1100px">
     <div class="modal-cab"><h2>💰 Cartera <span class="anio"></span></h2><button type="button" class="x" data-cerrar>✕</button></div>
-    <p class="ayuda">Estudiantes con matrícula confirmada. Toque un mes pendiente para registrar el pago de la pensión.</p>
+    <p class="ayuda">Cada estudiante entra a cartera apenas el colegio aprueba el pago de la matrícula (comprobante o efectivo). Toque un mes pendiente para registrar el pago de la pensión.</p>
     <div class="filtros"><input id="cq" placeholder="Buscar estudiante, acudiente o documento…"></div>
     <div id="cartera-res" class="kpis" style="grid-template-columns:repeat(3,1fr)"></div>
     <div class="tabla-wrap"><table class="t" id="t-cartera"></table></div>
@@ -449,7 +449,8 @@
     on("#m-aprobar", () => {
       const r = m.pagoReportado;
       guardarA(i, { pago: { estado: "aprobado", valor: r.valor, fecha: r.fecha, medio: r.medio, ref: r.ref || "", reporte: r.enviado, por: usuario, cuando: new Date().toISOString() } })
-        .then(() => listo("Pago aprobado ✓ — avísele a la familia con el botón verde de WhatsApp")).catch(falla);
+        .then(() => registrarEnCartera(i))
+        .then(() => listo("Pago aprobado ✓ y registrado en cartera — avísele a la familia con el botón verde de WhatsApp")).catch(falla);
     });
     on("#m-rechazar", () => {
       const mo = prompt("Motivo del rechazo (la familia lo verá):"); if (!mo) return;
@@ -468,7 +469,9 @@
     };
     on("#m-desaprobar", () => {
       if (!confirm("¿Revertir la aprobación del pago de matrícula? La familia volverá a ver la factura pendiente.")) return;
-      guardarA(i, { pago: null }).then(() => listo("Aprobación revertida")).catch(falla);
+      guardarA(i, { pago: null, carteraAplicada: false })
+        .then(() => Store.campos("cartera", i.codigo, { anulado: true, actualizado: new Date().toISOString() }).catch(() => {}))
+        .then(() => listo("Aprobación revertida (y retirada de cartera)")).catch(falla);
     });
     const fe = $("#m-efectivo");
     if (fe) fe.onsubmit = async ev => {
@@ -490,7 +493,8 @@
         }
         await guardarMAdm(i, { factura });
         await guardarA(i, { pago: { estado: "aprobado", valor: Number(fe.valor.value), fecha: fe.fecha.value, medio: "Efectivo", recibo, recibio: fe.recibio.value.trim(), por: usuario, cuando: new Date().toISOString() } });
-        listo("Pago registrado ✓ — envíe el aviso por WhatsApp para que la familia firme el folio");
+        await registrarEnCartera(i);
+        listo("Pago registrado ✓ y en cartera — envíe el aviso por WhatsApp para que la familia firme el folio");
       } catch (e) { falla(e); }
     };
     $$("#det [data-doc]").forEach(b => b.onclick = async () => verArchivo(await Store.doc("matriculas_docs", i.codigo + "_" + b.dataset.doc)));
@@ -509,6 +513,33 @@
   }
 
   // Al confirmar: carné digital (colección carnets) + registro en la cartera del año (colección cartera)
+  // Registra (o actualiza) al estudiante en la cartera del año. Se llama apenas se aprueba el pago
+  // de la matrícula; al confirmar la matrícula solo se completan folio y carné. Conserva los meses ya pagados.
+  async function registrarEnCartera(i) {
+    const m = mats[i.codigo] || {}, a = adms[i.codigo] || {}, A = C.anio;
+    if (!a.pago || a.pago.estado !== "aprobado") return;
+    const k = calcFactura(i, cfg, a), pagado = Number(a.pago.valor) || 0, rf = DOCS.responsable(m) || {};
+    const prev = await Store.doc("cartera", i.codigo).catch(() => null);
+    const meses = prev && prev.meses && !prev.anulado ? Object.assign({}, prev.meses) : {};
+    MESES.forEach((mes, n) => {
+      if (meses[mes] && (meses[mes].recibo || n > 0)) return;   // no se tocan meses ya registrados a mano
+      meses[mes] = n === 0
+        ? (k.febreroAparte ? { estado: "pendiente", nota: "Excepción: se paga aparte en febrero" }
+          : pagado >= k.total ? { estado: "pagado", valor: k.pension, nota: "Pagada con la matrícula", fecha: a.pago.fecha } : { estado: "pendiente", nota: "Incluida en la factura de matrícula" })
+        : { estado: "pendiente" };
+    });
+    await Store.poner("cartera", i.codigo, {
+      codigo: i.codigo, anio: A, estudiante: nombreEst(i).toUpperCase(), numDoc: i.numDoc, grado: i.grado,
+      acudiente: i.acuNombre || "", acuCC: String(i.acuCC || "").replace(/\D/g, ""), acuTel: i.acuTel || "",
+      responsable: rf.nombre || i.acuNombre || "", responsableCC: rf.cc || String(i.acuCC || "").replace(/\D/g, ""), responsableTel: rf.tel || i.acuTel || "",
+      folio: m.folio || "", carnet: a.carnet || "", factura: (m.factura && m.factura.numero) || "",
+      matriculado: !!a.confirmada, items: k.items, totalFactura: k.total, pagadoFactura: pagado,
+      pagoFactura: { fecha: a.pago.fecha || "", medio: a.pago.medio || "", recibo: a.pago.recibo || "", ref: a.pago.ref || "" },
+      pension: k.pension, meses, creado: (prev && prev.creado) || new Date().toISOString(), actualizado: new Date().toISOString()
+    });
+    if (!a.carteraAplicada) await guardarA(i, { carteraAplicada: true });
+  }
+
   async function confirmarMatricula(i, usuario) {
     const m = mats[i.codigo], a = adms[i.codigo] || {}, A = C.anio, hoy = new Date();
     let id = a.carnet;
@@ -525,22 +556,8 @@
       });
       await guardarA(i, { carnet: id });
     }
-    if (!a.carteraAplicada) {
-      const k = calcFactura(i, cfg, a), pagado = Number(a.pago && a.pago.valor) || 0, rf = DOCS.responsable(m) || {};
-      const meses = {};
-      MESES.forEach((mes, n) => meses[mes] = n === 0
-        ? (k.febreroAparte ? { estado: "pendiente", nota: "Excepción: se paga aparte en febrero" }
-          : pagado >= k.total ? { estado: "pagado", valor: k.pension, nota: "Pagada con la matrícula", fecha: a.pago.fecha } : { estado: "pendiente", nota: "Incluida en la factura de matrícula" })
-        : { estado: "pendiente" });
-      await Store.poner("cartera", i.codigo, {
-        codigo: i.codigo, anio: A, estudiante: nombreEst(i).toUpperCase(), numDoc: i.numDoc, grado: i.grado,
-        acudiente: i.acuNombre || "", acuCC: String(i.acuCC || "").replace(/\D/g, ""), acuTel: i.acuTel || "",
-        responsable: rf.nombre || i.acuNombre || "", responsableCC: rf.cc || String(i.acuCC || "").replace(/\D/g, ""), responsableTel: rf.tel || i.acuTel || "",
-        folio: m.folio, carnet: id, factura: (m.factura && m.factura.numero) || "",
-        items: k.items, totalFactura: k.total, pagadoFactura: pagado, pension: k.pension, meses, creado: hoy.toISOString()
-      });
-    }
-    await guardarA(i, { confirmada: hoy.toISOString(), confirmadaPor: usuario, carteraAplicada: true });
+    await guardarA(i, { confirmada: hoy.toISOString(), confirmadaPor: usuario });
+    await registrarEnCartera(i);   // completa folio, carné y «matriculado» en la cartera
     return id;
   }
 
@@ -563,7 +580,19 @@
   $("#b-cartera").onclick = async () => {
     $("#m-cartera").hidden = false;
     $("#t-cartera").innerHTML = "<tbody><tr><td>Cargando…</td></tr></tbody>";
-    try { cartera = await Store.todos("cartera"); pintarCartera(); }
+    try {
+      cartera = await Store.todos("cartera");
+      // pagos de matrícula ya aprobados que todavía no estén en cartera (p. ej. aprobados antes de este cambio)
+      const ya = new Set(cartera.filter(c => !c.anulado).map(c => c.codigo));
+      const faltan = lista.filter(i => estadoReal(i) === "guardado" && estadoPagoMat(mats[i.codigo], adms[i.codigo]) === "aprobado" && !ya.has(i.codigo));
+      if (faltan.length) {
+        $("#t-cartera").innerHTML = `<tbody><tr><td>Registrando ${faltan.length} pago(s) aprobado(s) en cartera…</td></tr></tbody>`;
+        for (const i of faltan) await registrarEnCartera(i);
+        cartera = await Store.todos("cartera");
+        toast(faltan.length + " pago(s) aprobado(s) agregado(s) a cartera");
+      }
+      pintarCartera();
+    }
     catch (e) { console.error(e); $("#t-cartera").innerHTML = `<tbody><tr><td>No se pudo cargar: ${esc(e.message)}</td></tr></tbody>`; }
   };
   $("#cq").addEventListener("input", () => pintarCartera());
@@ -573,10 +602,10 @@
   }
   function pintarCartera() {
     const q = $("#cq").value.trim().toLowerCase();
-    const f = cartera.filter(c => !q || [c.estudiante, c.acudiente, c.responsable, c.numDoc, c.acuCC, c.responsableCC].join(" ").toLowerCase().includes(q))
+    const f = cartera.filter(c => !c.anulado).filter(c => !q || [c.estudiante, c.acudiente, c.responsable, c.numDoc, c.acuCC, c.responsableCC].join(" ").toLowerCase().includes(q))
       .sort((x, y) => (x.acudiente || "").localeCompare(y.acudiente || "") || x.estudiante.localeCompare(y.estudiante));
     let recaudo = 0, pendiente = 0, enMora = 0;
-    cartera.forEach(c => {
+    cartera.filter(c => !c.anulado).forEach(c => {
       recaudo += Number(c.pagadoFactura) || 0;
       MESES.forEach((mes, n) => { const x = c.meses[mes] || {}; if (n === 0) return;
         if (x.estado === "pagado") recaudo += Number(x.valor) || 0; else { pendiente += Number(c.pension) || 0; if (vencido(n)) enMora += Number(c.pension) || 0; } });
@@ -588,7 +617,8 @@
     $("#t-cartera").innerHTML = `<thead><tr><th>Estudiante</th><th>Responsable financiero</th><th>Factura matrícula</th><th>Pensiones</th></tr></thead><tbody>` +
       f.map(c => {
         const saldo = Math.max(0, (Number(c.totalFactura) || 0) - (Number(c.pagadoFactura) || 0));
-        return `<tr><td><b>${esc(c.estudiante)}</b><br><small style="color:var(--gris)">${esc(c.grado)} · Folio ${esc(c.folio)} · ${esc(c.carnet)}</small></td>
+        return `<tr><td><b>${esc(c.estudiante)}</b><br><small style="color:var(--gris)">${esc(c.grado)}${c.folio ? " · Folio " + esc(c.folio) : ""}${c.carnet ? " · " + esc(c.carnet) : ""}</small>
+            <br><span class="pill ${c.matriculado ? "st-ok" : "st-pend"}" style="margin-top:3px">${c.matriculado ? "Matriculado" : "Matrícula en proceso"}</span></td>
           <td>${esc(c.responsable || c.acudiente)}<br><small style="color:var(--gris)">Responsable financiero · C.C. ${esc(c.responsableCC || c.acuCC)} · ${esc(c.responsableTel || c.acuTel)}</small></td>
           <td>${esc(c.factura)}<br>${saldo ? `<b style="color:var(--rojo)">Saldo ${pesos(saldo)}</b>` : `<b style="color:var(--ok)">Pagada</b>`}</td>
           <td><div class="meses">${MESES.map((mes, n) => { const x = c.meses[mes] || {};
