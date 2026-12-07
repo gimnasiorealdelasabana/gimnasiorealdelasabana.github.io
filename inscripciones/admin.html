@@ -179,6 +179,34 @@
   </form>
 </div>
 
+<!-- ============ MODAL CORREGIR DATOS ============ -->
+<div class="modal" id="m-edit" hidden>
+  <form class="card" id="fedit">
+    <div class="modal-cab"><h2>✏️ Corregir datos del estudiante</h2><button type="button" class="x" data-cerrar>✕</button></div>
+    <p class="ayuda">Corrija solo lo que está mal. El cambio se aplica a la inscripción, la matrícula, el carné y la cartera; los documentos (factura, contrato, folio) se vuelven a armar con el dato correcto.</p>
+    <div class="grid">
+      <div class="c4"><label class="f">Tipo de documento</label><select name="tipoDoc"><option>RC</option><option>T.I.</option><option>NUIP</option><option>PEP / PPT</option><option>Pasaporte</option><option>Otro</option></select></div>
+      <div class="c8"><label class="f">Número de documento del estudiante</label><input name="numDoc" required inputmode="numeric">
+        <div class="nota">⚠️ Es la «llave» con la que la familia entra: si lo cambia, envíele el enlace nuevo por WhatsApp.</div></div>
+      <div class="c3"><label class="f">1er. Nombre</label><input name="nombre1" required></div>
+      <div class="c3"><label class="f">2do. Nombre</label><input name="nombre2"></div>
+      <div class="c3"><label class="f">1er. Apellido</label><input name="apellido1" required></div>
+      <div class="c3"><label class="f">2do. Apellido</label><input name="apellido2"></div>
+      <div class="c4"><label class="f">Fecha de nacimiento</label><input name="fechaNacimiento" type="date"></div>
+      <div class="c4"><label class="f">Grado 2027</label><select name="grado"></select></div>
+      <div class="c4"><label class="f">RH</label><input name="rh"></div>
+      <div class="c8"><label class="f">Dirección</label><input name="direccion"></div>
+      <div class="c4"><label class="f">Barrio</label><input name="barrio"></div>
+      <div class="c4"><label class="f">Tipo de vivienda</label><select name="tipoVivienda"><option value="">—</option><option>Casa</option><option>Apartamento</option></select></div>
+      <div class="c4"><label class="f">Torre / bloque</label><input name="torre"></div>
+      <div class="c4"><label class="f">Apartamento</label><input name="apto"></div>
+      <div class="c12"><label class="f">Conjunto</label><input name="conjunto"></div>
+    </div>
+    <div id="edit-err" class="aviso aviso-r" hidden style="margin-top:12px"></div>
+    <div class="acciones"><button type="button" class="btn btn-s" data-cerrar>Cancelar</button><button class="btn btn-a" id="b-edit">Guardar corrección</button></div>
+  </form>
+</div>
+
 <!-- ============ MODAL CARTERA ============ -->
 <div class="modal" id="m-cartera" hidden>
   <div class="card" style="max-width:1100px">
@@ -644,6 +672,66 @@
     catch (e) { console.error(e); toast("No se pudo guardar: " + e.message); }
   }
 
+  // ---------- corregir datos del estudiante (solo el colegio) ----------
+  const CAMPOS_EDIT = ["tipoDoc", "numDoc", "nombre1", "nombre2", "apellido1", "apellido2", "fechaNacimiento", "grado", "rh", "direccion", "barrio", "tipoVivienda", "torre", "apto", "conjunto"];
+  const NOMBRES_CAMPO = { tipoDoc: "tipo de documento", numDoc: "documento", nombre1: "1er nombre", nombre2: "2do nombre", apellido1: "1er apellido", apellido2: "2do apellido",
+    fechaNacimiento: "fecha de nacimiento", grado: "grado", rh: "RH", direccion: "dirección", barrio: "barrio", tipoVivienda: "tipo de vivienda", torre: "torre", apto: "apartamento", conjunto: "conjunto" };
+  function abrirCorreccion(i) {
+    const f = $("#fedit");
+    f.grado.innerHTML = GRADOS.map(g => `<option>${g}</option>`).join("");
+    if (i.tipoDoc && ![...f.tipoDoc.options].some(o => o.value === i.tipoDoc)) f.tipoDoc.insertAdjacentHTML("beforeend", `<option>${esc(i.tipoDoc)}</option>`);
+    CAMPOS_EDIT.forEach(k => { f[k].value = i[k] || ""; });
+    if (!i.tipoVivienda) f.tipoVivienda.value = i.torre || i.apto ? "Apartamento" : "";
+    $("#edit-err").hidden = true;
+    $("#m-edit").hidden = false;
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const nuevo = {};
+      CAMPOS_EDIT.forEach(k => { nuevo[k] = f[k].value.trim(); });
+      nuevo.numDoc = nuevo.numDoc.replace(/\s|\./g, "");
+      const cambios = CAMPOS_EDIT.filter(k => (nuevo[k] || "") !== (i[k] || ""));
+      if (!cambios.length) { $("#m-edit").hidden = true; return; }
+      if (!nuevo.numDoc) { $("#edit-err").textContent = "Escriba el número de documento."; $("#edit-err").hidden = false; return; }
+      const a = adms[i.codigo], m = mats[i.codigo];
+      if (cambios.includes("grado") && a && a.pago && a.pago.estado === "aprobado" &&
+        !confirm(`Cambiar el grado cambia los valores de la factura de matrícula (ya hay un pago aprobado de ${pesos(a.pago.valor)}). ¿Continuar?`)) return;
+      const b = $("#b-edit"); b.disabled = true; b.textContent = "Guardando…";
+      try {
+        const usuario = Store.usuario();
+        const patch = Object.assign({}, nuevo, { edad: GRS.edad(nuevo.fechaNacimiento),
+          nota: "Datos corregidos por " + usuario + ": " + cambios.map(k => NOMBRES_CAMPO[k]).join(", ") });
+        await Store.actualizar(i.codigo, patch);
+        Object.assign(i, patch);
+        const nomEst = nombreEst(i);
+        // matrícula en curso: el documento es la llave con la que la familia guarda su folio
+        if (m && cambios.includes("numDoc")) { await Store.campos("matriculas", i.codigo, { numDoc: i.numDoc }); m.numDoc = i.numDoc; }
+        // carné ya generado
+        if (a && a.carnet) await Store.campos("carnets", a.carnet, {
+          tipodoc: i.tipoDoc || "", numdoc: i.numDoc, grado: String(i.grado).toUpperCase(), nivel: nivelDe(i.grado), rh: i.rh || "",
+          nombres: [i.nombre1, i.nombre2].filter(Boolean).join(" ").toUpperCase(), apellidos: [i.apellido1, i.apellido2].filter(Boolean).join(" ").toUpperCase() });
+        // cartera (si ya está registrado)
+        const ct = await Store.doc("cartera", i.codigo).catch(() => null);
+        if (ct && !ct.anulado) {
+          if (cambios.includes("grado")) await registrarEnCartera(i);
+          else await Store.campos("cartera", i.codigo, { numDoc: i.numDoc, estudiante: nomEst.toUpperCase(), grado: i.grado });
+        }
+        if (cambios.includes("grado")) cfg = await Store.recalcularOcupados(lista);
+        $("#m-edit").hidden = true;
+        pintar(); detalle(i.codigo);
+        toast("Datos corregidos ✓");
+        if (cambios.includes("numDoc")) avisoNuevoEnlace(i);
+      } catch (e) { console.error(e); $("#edit-err").textContent = "No se pudo guardar: " + e.message; $("#edit-err").hidden = false; }
+      finally { b.disabled = false; b.textContent = "Guardar corrección"; }
+    };
+  }
+  // Tras corregir el documento: la familia debe entrar con el número nuevo
+  function avisoNuevoEnlace(i) {
+    const tel = telWa(i.acuTel);
+    const txt = `Hola ${i.acuNombre}. Corregimos el número de documento de ${nombreEst(i)} en la inscripción ${C.anio} del Colegio Gimnasio Real de la Sabana. Ahora el documento registrado es ${i.tipoDoc || ""} ${i.numDoc}.\n\nPara consultar la inscripción, la factura y la matrícula use este enlace:\n${linkMat(i)}\n\n(Código de inscripción: ${i.codigo})`;
+    $("#det").insertAdjacentHTML("afterbegin", `<div class="aviso aviso-a">📲 El documento cambió: la familia debe entrar con el número nuevo.
+      ${tel ? `<a class="btn btn-ok" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(txt)}">Enviar enlace nuevo por WhatsApp</a>` : " (no hay celular del acudiente registrado)"}</div>`);
+  }
+
   // ---------- detalle ----------
   function detalle(codigo) {
     const i = lista.find(x => x.codigo === codigo); if (!i) return;
@@ -715,6 +803,7 @@
       ${est === "guardado" ? cajaMatricula(i) : ""}
       <div class="acciones" style="margin:0 0 14px;justify-content:flex-start">
         <button class="btn btn-a" id="d-imp">🖨️ Imprimir formulario</button>
+        <button class="btn btn-s" id="d-editar">✏️ Corregir datos</button>
         ${waAcu && msgRec ? `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${waAcu}?text=${encodeURIComponent(msgRec)}">📲 ${lblRec} por WhatsApp</a>` : ""}
         ${["pendiente", "vencido"].includes(est) ? `<button class="btn btn-s" id="d-ampliar">⏱️ Ampliar plazo</button><button class="btn btn-s" id="d-liberar">Liberar cupo</button>` : ""}
         ${i.estado === "guardado" && !mats[i.codigo] && !adms[i.codigo] ? `<button class="btn btn-s" id="d-revertir">Revertir pago</button>` : ""}
@@ -759,6 +848,7 @@
       } catch (e) { console.error(e); toast("No se pudo guardar: " + e.message); }
     }
     $("#d-imp").onclick = () => imprimir(hoja(i));
+    $("#d-editar").onclick = () => abrirCorreccion(i);
     if (est === "guardado") enlazarMatricula(i, usuario);
     const fp = $("#fpago");
     if (fp) fp.onsubmit = ev => {
