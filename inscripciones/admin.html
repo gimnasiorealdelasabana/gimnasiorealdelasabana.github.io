@@ -216,9 +216,35 @@
 <div class="modal" id="m-caja" hidden>
   <div class="card" style="max-width:1150px">
     <div class="modal-cab"><h2>📒 Caja <span class="anio"></span> — ingresos y egresos</h2><button type="button" class="x" data-cerrar>✕</button></div>
-    <p class="ayuda">Los ingresos se toman solos de inscripciones, matrículas y pensiones registradas. Los egresos (salidas) los registra el colegio aquí, con su soporte si lo hay.</p>
+    <p class="ayuda">Los ingresos de <b>formularios de inscripción</b>, <b>matrículas</b> (separadas en matrícula, otros costos educativos y pensión de febrero) y <b>pensiones</b> se toman solos. Los <b>otros ingresos</b> (certificados, extracurriculares…) y los <b>egresos</b> los registra el colegio aquí, con soporte si lo hay.</p>
     <div id="caja-res" class="kpis" style="grid-template-columns:repeat(3,1fr)"></div>
-    <details id="caja-nuevo" class="card" style="box-shadow:none;border:1.5px solid var(--linea);margin-bottom:14px">
+    <div class="grid" style="margin-bottom:14px">
+      <div class="c6"><h3 style="margin:0 0 6px;color:var(--ok)">Ingresos por concepto</h3><table class="t" id="caja-ing"></table></div>
+      <div class="c6"><h3 style="margin:0 0 6px;color:var(--rojo)">Egresos por categoría</h3><table class="t" id="caja-egr"></table></div>
+    </div>
+    <details class="card" style="box-shadow:none;border:1.5px solid var(--linea);margin-bottom:10px">
+      <summary style="cursor:pointer;font-weight:800;color:var(--ok)">➕ Registrar otro ingreso (certificados, extracurriculares, uniformes…)</summary>
+      <form id="fin" style="margin-top:12px">
+        <div class="grid">
+          <div class="c3"><label class="f">Fecha *</label><input name="fecha" type="date" required></div>
+          <div class="c6"><label class="f">Concepto *</label><input name="concepto" required placeholder="Ej.: Certificado de estudio de 3.°"></div>
+          <div class="c3"><label class="f">Valor *</label><input name="valor" type="number" min="1" step="1" required></div>
+          <div class="c4"><label class="f">Categoría *</label><select name="categoria" required>
+            <option value="">Seleccione…</option><option>Certificados y constancias</option><option>Extracurriculares</option><option>Uniformes</option>
+            <option>Eventos y salidas</option><option>Transporte escolar</option><option>Alimentación</option><option>Guardería / jornada extendida</option>
+            <option>Donaciones</option><option>Otros ingresos</option></select></div>
+          <div class="c4"><label class="f">Pagó (nombre)</label><input name="pagador"></div>
+          <div class="c4"><label class="f">Estudiante (si aplica)</label><input name="estudiante" list="caja-estudiantes"><datalist id="caja-estudiantes"></datalist></div>
+          <div class="c4"><label class="f">Medio de pago</label><select name="medio"><option>Efectivo</option><option>Transferencia</option><option>Consignación</option><option>Nequi / Daviplata</option><option>Otro</option></select></div>
+          <div class="c4"><label class="f">N.° recibo</label><input name="documento"></div>
+          <div class="c4"><label class="f">Soporte (foto o PDF, si lo hay)</label><input name="soporte" type="file" accept="image/*,application/pdf"></div>
+          <div class="c12"><label class="f">Notas</label><input name="notas"></div>
+        </div>
+        <div id="in-err" class="aviso aviso-r" hidden style="margin-top:10px"></div>
+        <div class="acciones"><span></span><button class="btn btn-ok" id="b-in">Registrar ingreso</button></div>
+      </form>
+    </details>
+    <details class="card" style="box-shadow:none;border:1.5px solid var(--linea);margin-bottom:14px">
       <summary style="cursor:pointer;font-weight:800;color:var(--rojo-osc)">➖ Registrar un egreso (salida de dinero)</summary>
       <form id="feg" style="margin-top:12px">
         <div class="grid">
@@ -242,6 +268,7 @@
     <div class="filtros">
       <input id="caja-q" placeholder="Buscar concepto, estudiante, beneficiario, recibo…">
       <select id="caja-tipo"><option value="">Ingresos y egresos</option><option value="ingreso">Solo ingresos</option><option value="egreso">Solo egresos</option></select>
+      <select id="caja-clase"><option value="">Todos los conceptos</option></select>
       <input id="caja-desde" type="date" title="Desde"><input id="caja-hasta" type="date" title="Hasta">
       <button type="button" class="mini-btn" id="caja-csv">⬇️ Excel (CSV)</button>
     </div>
@@ -738,59 +765,89 @@
     } catch (e) { console.error(e); toast("No se pudo eliminar: " + e.message); }
   }
 
-  // En la colección "cartera" conviven las fichas de estudiantes, los egresos y sus soportes
-  const esFichaEstudiante = c => !!c.codigo && c.tipo !== "egreso" && !c.egreso;
+  // En la colección "cartera" conviven las fichas de estudiantes, los movimientos manuales (otros ingresos y egresos) y sus soportes
+  const esFichaEstudiante = c => !!c.codigo && c.tipo !== "egreso" && c.tipo !== "ingreso" && !c.egreso;
   // ---------- 📒 CAJA: libro de ingresos y egresos ----------
-  let caja = { egresos: [], estudiantes: [] };
+  let caja = { manuales: [], estudiantes: [] };
   $("#b-caja").onclick = async () => {
     $("#m-caja").hidden = false;
-    $("#feg").fecha.value = GRS.hoyISO();
+    $("#feg").fecha.value = $("#fin").fecha.value = GRS.hoyISO();
+    $("#caja-estudiantes").innerHTML = lista.filter(i => i.estado !== "anulado").map(i => `<option value="${esc(nombreEst(i))} — ${esc(i.grado)}">`).join("");
     $("#t-caja").innerHTML = "<tbody><tr><td>Cargando…</td></tr></tbody>";
     try { await cargarCaja(); pintarCaja(); }
     catch (e) { console.error(e); $("#t-caja").innerHTML = `<tbody><tr><td>No se pudo cargar: ${esc(e.message)}</td></tr></tbody>`; }
   };
   async function cargarCaja() {
     const todo = await Store.todos("cartera");
-    caja.egresos = todo.filter(c => c.tipo === "egreso");
+    caja.manuales = todo.filter(c => c.tipo === "egreso" || c.tipo === "ingreso");
     caja.estudiantes = todo.filter(c => esFichaEstudiante(c) && !c.anulado);
   }
-  // Ingresos: inscripciones pagadas, facturas de matrícula pagadas y pensiones registradas en cartera
+  // Separa el pago de la factura de matrícula en sus partes (si está pagada completa)
+  function partesFactura(c) {
+    const pagado = Number(c.pagadoFactura) || 0, items = c.items || [], total = Number(c.totalFactura) || items.reduce((a, x) => a + (Number(x.valor) || 0), 0);
+    const clase = d => /^Matr[ií]cula/i.test(d) ? "Matrículas" : /^Pensi[oó]n/i.test(d) ? "Pensiones" : "Otros costos educativos";
+    if (items.length && pagado >= total) return items.filter(x => Number(x.valor) > 0).map(x => ({ clase: clase(x.desc || ""), desc: x.desc, valor: Number(x.valor) }));
+    return [{ clase: "Matrículas", desc: "Abono a la factura de matrícula", valor: pagado }];
+  }
   function movimientos() {
     const mv = [];
+    // formularios de inscripción pagados
     lista.filter(i => i.pago && Number(i.pago.valor) > 0 && i.estado !== "anulado").forEach(i => mv.push({
-      fecha: i.pago.fecha || (i.pago.registrado || "").slice(0, 10), tipo: "ingreso", clase: "Inscripción",
-      detalle: `Inscripción — ${nombreEst(i)} (${i.grado})`, doc: i.pago.recibo ? "Recibo " + i.pago.recibo : "", valor: Number(i.pago.valor) || 0, orden: i.pago.registrado || "" }));
+      fecha: i.pago.fecha || (i.pago.registrado || "").slice(0, 10), tipo: "ingreso", clase: "Formularios de inscripción",
+      detalle: `Formulario de inscripción — ${nombreEst(i)} (${i.grado})`, doc: i.pago.recibo ? "Recibo " + i.pago.recibo : "", valor: Number(i.pago.valor) || 0, orden: i.pago.registrado || "" }));
     caja.estudiantes.forEach(c => {
-      if (Number(c.pagadoFactura) > 0) mv.push({ fecha: (c.pagoFactura && c.pagoFactura.fecha) || (c.creado || "").slice(0, 10), tipo: "ingreso", clase: "Matrícula",
-        detalle: `Factura de matrícula ${c.factura || ""} — ${c.estudiante} (${c.grado})`, doc: c.pagoFactura && c.pagoFactura.recibo ? "Recibo " + c.pagoFactura.recibo : (c.pagoFactura && c.pagoFactura.ref ? "Ref. " + c.pagoFactura.ref : ""),
-        valor: Number(c.pagadoFactura) || 0, orden: c.creado || "" });
-      MESES.forEach((mes, n) => { const x = (c.meses || {})[mes];
-        // la pensión de febrero pagada con la matrícula ya está dentro de la factura: no se cuenta dos veces
-        if (x && x.estado === "pagado" && x.recibo) mv.push({ fecha: x.fecha || "", tipo: "ingreso", clase: "Pensión",
+      // factura de matrícula, separada por concepto
+      if (Number(c.pagadoFactura) > 0) {
+        const f = (c.pagoFactura && c.pagoFactura.fecha) || (c.creado || "").slice(0, 10);
+        const doc = [c.factura && "Factura " + c.factura, c.pagoFactura && c.pagoFactura.recibo && "Recibo " + c.pagoFactura.recibo, c.pagoFactura && c.pagoFactura.ref && "Ref. " + c.pagoFactura.ref].filter(Boolean).join(" · ");
+        partesFactura(c).forEach(x => mv.push({ fecha: f, tipo: "ingreso", clase: x.clase, detalle: `${x.desc} — ${c.estudiante} (${c.grado})`, doc, valor: x.valor, orden: c.creado || "" }));
+      }
+      // pensiones registradas en cartera (la de febrero pagada con la matrícula ya está en la factura)
+      MESES.forEach(mes => { const x = (c.meses || {})[mes];
+        if (x && x.estado === "pagado" && x.recibo) mv.push({ fecha: x.fecha || "", tipo: "ingreso", clase: "Pensiones",
           detalle: `Pensión ${mes} — ${c.estudiante} (${c.grado})`, doc: "Recibo " + x.recibo, valor: Number(x.valor) || 0, orden: x.fecha || "" }); });
     });
-    caja.egresos.forEach(e => mv.push({ fecha: e.fecha, tipo: "egreso", clase: e.categoria || "Egreso", numero: e.numero, id: e.id, anulado: !!e.anulado,
-      detalle: e.concepto + (e.beneficiario ? " — " + e.beneficiario : ""), doc: [e.documento && "Doc. " + e.documento, e.medio].filter(Boolean).join(" · "),
-      valor: Number(e.valor) || 0, soporte: !!e.tieneSoporte, notas: e.notas || "", por: e.registradoPor || "", orden: e.creado || "" }));
+    // otros ingresos y egresos registrados a mano
+    caja.manuales.forEach(e => mv.push({ fecha: e.fecha, tipo: e.tipo, clase: e.categoria || (e.tipo === "ingreso" ? "Otros ingresos" : "Otros"), numero: e.numero, id: e.id, anulado: !!e.anulado,
+      detalle: e.concepto + (e.tipo === "egreso" ? (e.beneficiario ? " — " + e.beneficiario : "") : [e.estudiante && " — " + e.estudiante, e.pagador && " · pagó " + e.pagador].filter(Boolean).join("")),
+      doc: [e.documento && (e.tipo === "egreso" ? "Doc. " : "Recibo ") + e.documento, e.medio].filter(Boolean).join(" · "),
+      valor: Number(e.valor) || 0, soporte: !!e.tieneSoporte, notas: [e.notas, e.anulado && e.motivoAnulacion && "Anulado: " + e.motivoAnulacion].filter(Boolean).join(" · "), orden: e.creado || "" }));
     mv.sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)) || String(x.orden).localeCompare(String(y.orden)));
     let saldo = 0;
     mv.forEach(x => { if (!x.anulado) saldo += x.tipo === "ingreso" ? x.valor : -x.valor; x.saldo = saldo; });
     return mv;
   }
-  function filtrarCaja(mv) {
-    const q = $("#caja-q").value.trim().toLowerCase(), t = $("#caja-tipo").value, d = $("#caja-desde").value, h = $("#caja-hasta").value;
-    return mv.filter(x => (!t || x.tipo === t) && (!d || x.fecha >= d) && (!h || x.fecha <= h) &&
+  function filtrarCaja(mv, sinClase) {
+    const q = $("#caja-q").value.trim().toLowerCase(), t = $("#caja-tipo").value, cl = sinClase ? "" : $("#caja-clase").value, d = $("#caja-desde").value, h = $("#caja-hasta").value;
+    return mv.filter(x => (!t || x.tipo === t) && (!cl || x.clase === cl) && (!d || x.fecha >= d) && (!h || x.fecha <= h) &&
       (!q || [x.detalle, x.doc, x.clase, x.numero, x.notas].join(" ").toLowerCase().includes(q)));
   }
+  function resumen(lst, tipo) {
+    const g = {};
+    lst.filter(x => x.tipo === tipo && !x.anulado).forEach(x => { g[x.clase] = g[x.clase] || { n: 0, v: 0 }; g[x.clase].n++; g[x.clase].v += x.valor; });
+    const filas = Object.entries(g).sort((a, b) => b[1].v - a[1].v), tot = filas.reduce((a, [, x]) => a + x.v, 0);
+    if (!filas.length) return `<tbody><tr><td style="color:var(--gris)">Sin ${tipo}s en el periodo.</td></tr></tbody>`;
+    return `<thead><tr><th>Concepto</th><th style="text-align:right">Cant.</th><th style="text-align:right">Total</th><th style="text-align:right">%</th></tr></thead><tbody>` +
+      filas.map(([k, x]) => `<tr class="click" data-cl="${esc(k)}"><td>${esc(k)}</td><td style="text-align:right">${x.n}</td><td style="text-align:right;font-weight:800">${pesos(x.v)}</td><td style="text-align:right;color:var(--gris)">${tot ? Math.round(x.v / tot * 100) : 0}%</td></tr>`).join("") +
+      `<tr style="font-weight:800"><td>Total</td><td></td><td style="text-align:right">${pesos(tot)}</td><td></td></tr></tbody>`;
+  }
   function pintarCaja() {
-    const mv = movimientos(), f = filtrarCaja(mv);
-    const ing = f.filter(x => x.tipo === "ingreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
-    const egr = f.filter(x => x.tipo === "egreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
-    $("#caja-res").innerHTML = `<div class="kpi"><div class="n" style="font-size:20px;color:var(--ok)">${pesos(ing)}</div><div class="l">Ingresos${f.length !== mv.length ? " (filtro)" : ""}</div></div>
-      <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(egr)}</div><div class="l">Egresos${f.length !== mv.length ? " (filtro)" : ""}</div></div>
-      <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(ing - egr)}</div><div class="l">Saldo${f.length !== mv.length ? " (filtro)" : ""}</div></div>`;
+    const mv = movimientos();
+    // conceptos disponibles para el filtro
+    const sel = $("#caja-clase"), act = sel.value, clases = [...new Set(mv.map(x => (x.tipo === "ingreso" ? "↗ " : "↘ ") + x.clase))].sort();
+    sel.innerHTML = '<option value="">Todos los conceptos</option>' + clases.map(c => `<option value="${esc(c.slice(2))}">${esc(c)}</option>`).join("");
+    sel.value = act;
+    const base = filtrarCaja(mv, true), f = filtrarCaja(mv);
+    const ing = base.filter(x => x.tipo === "ingreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
+    const egr = base.filter(x => x.tipo === "egreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
+    const per = $("#caja-desde").value || $("#caja-hasta").value ? " (periodo)" : "";
+    $("#caja-res").innerHTML = `<div class="kpi"><div class="n" style="font-size:20px;color:var(--ok)">${pesos(ing)}</div><div class="l">Ingresos${per}</div></div>
+      <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(egr)}</div><div class="l">Egresos${per}</div></div>
+      <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(ing - egr)}</div><div class="l">Saldo${per}</div></div>`;
+    $("#caja-ing").innerHTML = resumen(base, "ingreso"); $("#caja-egr").innerHTML = resumen(base, "egreso");
+    $$("#caja-ing [data-cl], #caja-egr [data-cl]").forEach(tr => tr.onclick = () => { $("#caja-clase").value = tr.dataset.cl; pintarCaja(); $("#t-caja").scrollIntoView({ behavior: "smooth" }); });
     if (!f.length) { $("#t-caja").innerHTML = `<tbody><tr><td style="text-align:center;color:var(--gris);padding:24px">Sin movimientos${mv.length ? " con ese filtro" : ""}.</td></tr></tbody>`; return; }
-    $("#t-caja").innerHTML = `<thead><tr><th>Fecha</th><th>N.°</th><th>Tipo</th><th>Detalle</th><th style="text-align:right">Ingreso</th><th style="text-align:right">Egreso</th><th style="text-align:right">Saldo</th><th></th></tr></thead><tbody>` +
+    $("#t-caja").innerHTML = `<thead><tr><th>Fecha</th><th>N.°</th><th>Concepto</th><th>Detalle</th><th style="text-align:right">Ingreso</th><th style="text-align:right">Egreso</th><th style="text-align:right">Saldo</th><th></th></tr></thead><tbody>` +
       f.map(x => `<tr style="${x.anulado ? "opacity:.45;text-decoration:line-through" : ""}">
         <td style="white-space:nowrap">${fecha(x.fecha)}</td><td class="mono">${esc(x.numero || "")}</td>
         <td><span class="pill ${x.tipo === "ingreso" ? "st-ok" : "st-venc"}">${esc(x.clase)}</span></td>
@@ -799,39 +856,49 @@
         <td style="text-align:right;color:var(--rojo);white-space:nowrap">${x.tipo === "egreso" ? pesos(x.valor) : ""}</td>
         <td style="text-align:right;font-weight:800;white-space:nowrap">${pesos(x.saldo)}</td>
         <td style="white-space:nowrap">${x.soporte ? `<button type="button" class="mini-btn" data-sop="${esc(x.id)}">📎 Soporte</button>` : ""}
-          ${x.tipo === "egreso" && !x.anulado ? `<button type="button" class="mini-btn" data-anu="${esc(x.id)}" title="Anular egreso">✕</button>` : ""}</td></tr>`).join("") + "</tbody>";
+          ${x.id && !x.anulado ? `<button type="button" class="mini-btn" data-anu="${esc(x.id)}" title="Anular">✕</button>` : ""}</td></tr>`).join("") + "</tbody>";
     $$("#t-caja [data-sop]").forEach(b => b.onclick = async () => {
       const d = await Store.doc("cartera", "egsop_" + b.dataset.sop).catch(() => null);
       if (d && d.tipo === "pdf") GRS.abrirPdf(d.data, d.nombre); else verArchivo(d);
     });
     $$("#t-caja [data-anu]").forEach(b => b.onclick = async () => {
-      const e = caja.egresos.find(x => x.id === b.dataset.anu); if (!e) return;
-      const mo = prompt(`¿Anular el egreso ${e.numero} (${pesos(e.valor)})? Queda en el libro tachado.\n\nMotivo:`); if (!mo) return;
+      const e = caja.manuales.find(x => x.id === b.dataset.anu); if (!e) return;
+      const mo = prompt(`¿Anular el ${e.tipo} ${e.numero} (${pesos(e.valor)})? Queda en el libro tachado.\n\nMotivo:`); if (!mo) return;
       try { await Store.campos("cartera", e.id, { anulado: true, motivoAnulacion: mo, anuladoPor: Store.usuario(), anuladoEl: new Date().toISOString() });
-        await cargarCaja(); pintarCaja(); toast("Egreso anulado"); } catch (er) { toast("No se pudo anular: " + er.message); }
+        await cargarCaja(); pintarCaja(); toast("Anulado"); } catch (er) { toast("No se pudo anular: " + er.message); }
     });
   }
-  ["#caja-q", "#caja-tipo", "#caja-desde", "#caja-hasta"].forEach(sel => $(sel).addEventListener("input", pintarCaja));
-  $("#feg").onsubmit = async ev => {
+  ["#caja-q", "#caja-tipo", "#caja-clase", "#caja-desde", "#caja-hasta"].forEach(sel => $(sel).addEventListener("input", pintarCaja));
+  // registra un movimiento manual (ingreso u egreso) con su soporte
+  async function registrarMovimiento(tipo, f, extra) {
+    const pref = tipo === "ingreso" ? "IN" : "EG";
+    const n = await Store.siguiente(tipo + C.anio), numero = pref + "-" + String(n).padStart(4, "0"), id = tipo + "_" + numero;
+    const arch = f.soporte.files[0];
+    let sop = null;
+    if (arch) sop = arch.type === "application/pdf" ? { data: await GRS.pdfComoDato(arch), tipo: "pdf", nombre: arch.name } : await GRS.archivoReducido(arch);
+    if (sop) await Store.poner("cartera", "egsop_" + id, Object.assign({ egreso: id }, sop));
+    await Store.poner("cartera", id, Object.assign({ id, tipo, anio: C.anio, numero, fecha: f.fecha.value, concepto: f.concepto.value.trim(),
+      valor: Number(f.valor.value) || 0, categoria: f.categoria.value, medio: f.medio.value, documento: f.documento.value.trim(), notas: f.notas.value.trim(),
+      tieneSoporte: !!sop, registradoPor: Store.usuario(), creado: new Date().toISOString() }, extra));
+    return numero;
+  }
+  async function enviarMovimiento(ev, tipo) {
     ev.preventDefault();
-    const f = ev.target, b = $("#b-eg"); b.disabled = true; b.textContent = "Guardando…"; $("#eg-err").hidden = true;
+    const f = ev.target, b = f.querySelector("button.btn"), err = f.querySelector(".aviso-r"), txt = b.textContent;
+    b.disabled = true; b.textContent = "Guardando…"; err.hidden = true;
     try {
-      const n = await Store.siguiente("egreso" + C.anio), numero = "EG-" + String(n).padStart(4, "0"), id = "egreso_" + numero;
-      const arch = f.soporte.files[0];
-      let sop = null;
-      if (arch) sop = arch.type === "application/pdf" ? { data: await GRS.pdfComoDato(arch), tipo: "pdf", nombre: arch.name } : await GRS.archivoReducido(arch);
-      if (sop) await Store.poner("cartera", "egsop_" + id, Object.assign({ egreso: id }, sop));
-      await Store.poner("cartera", id, { id, tipo: "egreso", anio: C.anio, numero, fecha: f.fecha.value, concepto: f.concepto.value.trim(),
-        valor: Number(f.valor.value) || 0, categoria: f.categoria.value, beneficiario: f.beneficiario.value.trim(), medio: f.medio.value,
-        documento: f.documento.value.trim(), notas: f.notas.value.trim(), tieneSoporte: !!sop, registradoPor: Store.usuario(), creado: new Date().toISOString() });
+      const extra = tipo === "ingreso" ? { pagador: f.pagador.value.trim(), estudiante: f.estudiante.value.trim() } : { beneficiario: f.beneficiario.value.trim() };
+      const numero = await registrarMovimiento(tipo, f, extra);
       const fe = f.fecha.value; f.reset(); f.fecha.value = fe;
-      await cargarCaja(); pintarCaja(); toast("Egreso " + numero + " registrado ✓");
-    } catch (e) { console.error(e); $("#eg-err").textContent = e.message || "No se pudo registrar."; $("#eg-err").hidden = false; }
-    finally { b.disabled = false; b.textContent = "Registrar egreso"; }
-  };
+      await cargarCaja(); pintarCaja(); toast((tipo === "ingreso" ? "Ingreso " : "Egreso ") + numero + " registrado ✓");
+    } catch (e) { console.error(e); err.textContent = e.message || "No se pudo registrar."; err.hidden = false; }
+    finally { b.disabled = false; b.textContent = txt; }
+  }
+  $("#feg").onsubmit = ev => enviarMovimiento(ev, "egreso");
+  $("#fin").onsubmit = ev => enviarMovimiento(ev, "ingreso");
   $("#caja-csv").onclick = () => {
     const f = filtrarCaja(movimientos()), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-    const csv = "\ufeff" + ["Fecha", "N.°", "Tipo", "Clase", "Detalle", "Documento", "Ingreso", "Egreso", "Saldo", "Estado"].map(q).join(";") + "\n" +
+    const csv = "\ufeff" + ["Fecha", "N.°", "Tipo", "Concepto", "Detalle", "Documento", "Ingreso", "Egreso", "Saldo", "Estado"].map(q).join(";") + "\n" +
       f.map(x => [x.fecha, x.numero || "", x.tipo, x.clase, x.detalle, x.doc, x.tipo === "ingreso" ? x.valor : "", x.tipo === "egreso" ? x.valor : "", x.saldo, x.anulado ? "Anulado" : ""].map(q).join(";")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = `caja-${C.anio}-${GRS.hoyISO()}.csv`; a.click();
