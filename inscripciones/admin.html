@@ -216,11 +216,12 @@
 <div class="modal" id="m-caja" hidden>
   <div class="card" style="max-width:1150px">
     <div class="modal-cab"><h2>📒 Caja <span class="anio"></span> — ingresos y egresos</h2><button type="button" class="x" data-cerrar>✕</button></div>
-    <p class="ayuda">Los ingresos de <b>formularios de inscripción</b>, <b>matrículas</b> (separadas en matrícula, otros costos educativos y pensión de febrero) y <b>pensiones</b> se toman solos. Los <b>otros ingresos</b> (certificados, extracurriculares…) y los <b>egresos</b> los registra el colegio aquí, con soporte si lo hay.</p>
+    <p class="ayuda">Los ingresos de <b>formularios de inscripción</b>, <b>matrículas</b> (separadas en matrícula, otros costos educativos y pensión de febrero) y <b>pensiones</b> se toman solos. Los <b>otros ingresos</b> (certificados, extracurriculares…), los <b>egresos</b> y las <b>cuentas de cobro</b> los registra el colegio aquí, con soporte. Cada pago se descuenta de la cuenta que usted elija (matrículas, formularios, pensiones… o caja general).</p>
     <div id="caja-res" class="kpis" style="grid-template-columns:repeat(3,1fr)"></div>
     <div class="grid" style="margin-bottom:14px">
       <div class="c6"><h3 style="margin:0 0 6px;color:var(--ok)">Ingresos por concepto</h3><table class="t" id="caja-ing"></table></div>
       <div class="c6"><h3 style="margin:0 0 6px;color:var(--rojo)">Egresos por categoría</h3><table class="t" id="caja-egr"></table></div>
+      <div class="c12"><h3 style="margin:0 0 6px;color:var(--azul)">Saldo por cuenta (lo que entró, lo que se ha pagado de ella y lo que queda)</h3><table class="t" id="caja-ctas"></table></div>
     </div>
     <details class="card" style="box-shadow:none;border:1.5px solid var(--linea);margin-bottom:10px">
       <summary style="cursor:pointer;font-weight:800;color:var(--ok)">➕ Registrar otro ingreso (certificados, extracurriculares, uniformes…)</summary>
@@ -255,19 +256,52 @@
             <option value="">Seleccione…</option><option>Nómina y honorarios</option><option>Servicios públicos</option><option>Arriendo</option><option>Materiales y papelería</option>
             <option>Mantenimiento y aseo</option><option>Alimentación</option><option>Transporte</option><option>Eventos y actividades</option>
             <option>Impuestos y trámites</option><option>Bancos</option><option>Otros</option></select></div>
+          <div class="c4"><label class="f">Se descuenta de (cuenta) *</label><select name="fuente" class="sel-fuente" required></select></div>
           <div class="c4"><label class="f">Pagado a (beneficiario / proveedor)</label><input name="beneficiario"></div>
           <div class="c4"><label class="f">Medio de pago</label><select name="medio"><option>Efectivo</option><option>Transferencia</option><option>Consignación</option><option>Nequi / Daviplata</option><option>Otro</option></select></div>
           <div class="c4"><label class="f">N.° factura o recibo</label><input name="documento"></div>
-          <div class="c8"><label class="f">Soporte (foto o PDF de la factura o recibo, si lo hay)</label><input name="soporte" type="file" accept="image/*,application/pdf"></div>
+          <div class="c4"><label class="f">Disponible en esa cuenta</label><div class="disp-fuente" style="padding:9px 0;font-weight:800"></div></div>
+          <div class="c4"><label class="f">Soporte (foto o PDF de la factura o recibo, si lo hay)</label><input name="soporte" type="file" accept="image/*,application/pdf"></div>
           <div class="c12"><label class="f">Notas</label><input name="notas"></div>
         </div>
         <div id="eg-err" class="aviso aviso-r" hidden style="margin-top:10px"></div>
         <div class="acciones"><span></span><button class="btn btn-p" id="b-eg">Registrar egreso</button></div>
       </form>
     </details>
+    <details class="card" style="box-shadow:none;border:1.5px solid var(--linea);margin-bottom:14px">
+      <summary style="cursor:pointer;font-weight:800;color:var(--rojo-osc)">🧾 Registrar una cuenta de cobro (la trae la persona en físico o en PDF)</summary>
+      <form id="fcc" style="margin-top:12px">
+        <p class="ayuda" style="margin-top:0">Suba la cuenta de cobro (foto o PDF), copie sus datos y elija de qué cuenta se paga. Queda como egreso con su número EG y el archivo adjunto.</p>
+        <div class="grid">
+          <div class="c3"><label class="f">N.° cuenta de cobro *</label><input name="documento" required></div>
+          <div class="c3"><label class="f">Fecha de la cuenta *</label><input name="fechaCuenta" type="date" required></div>
+          <div class="c3"><label class="f">Fecha de pago *</label><input name="fecha" type="date" required></div>
+          <div class="c3"><label class="f">Periodo cobrado</label><input name="periodo" placeholder="Ej.: noviembre 2026"></div>
+          <div class="c4"><label class="f">Quien cobra (nombre completo) *</label><input name="beneficiario" required></div>
+          <div class="c4"><label class="f">C.C. o NIT *</label><input name="idBenef" required></div>
+          <div class="c4"><label class="f">Teléfono</label><input name="telBenef" type="tel"></div>
+          <div class="c8"><label class="f">Concepto (servicio prestado) *</label><input name="concepto" required placeholder="Ej.: Clases de música, 16 horas"></div>
+          <div class="c4"><label class="f">Categoría *</label><select name="categoria" required>
+            <option value="">Seleccione…</option><option>Nómina y honorarios</option><option>Servicios públicos</option><option>Arriendo</option><option>Materiales y papelería</option>
+            <option>Mantenimiento y aseo</option><option>Alimentación</option><option>Transporte</option><option>Eventos y actividades</option>
+            <option>Impuestos y trámites</option><option>Bancos</option><option>Otros</option></select></div>
+          <div class="c3"><label class="f">Valor de la cuenta *</label><input name="bruto" type="number" min="1" step="1" required></div>
+          <div class="c3"><label class="f">Descuentos / retención</label><input name="retencion" type="number" min="0" step="1" value="0"></div>
+          <div class="c3"><label class="f">Valor pagado</label><input name="valor" type="number" readonly style="font-weight:800;background:var(--fondo,#f4f6fa)"></div>
+          <div class="c3"><label class="f">Se descuenta de (cuenta) *</label><select name="fuente" class="sel-fuente" required></select></div>
+          <div class="c4"><label class="f">Medio de pago</label><select name="medio"><option>Efectivo</option><option>Transferencia</option><option>Consignación</option><option>Nequi / Daviplata</option><option>Otro</option></select></div>
+          <div class="c4"><label class="f">Cuenta o celular donde se pagó</label><input name="destino" placeholder="Si fue transferencia o Nequi"></div>
+          <div class="c4"><label class="f">Disponible en esa cuenta</label><div class="disp-fuente" style="padding:9px 0;font-weight:800"></div></div>
+          <div class="c8"><label class="f">Archivo de la cuenta de cobro (foto o PDF) *</label><input name="soporte" type="file" accept="image/*,application/pdf" required></div>
+          <div class="c4"><label class="f">Notas</label><input name="notas"></div>
+        </div>
+        <div id="cc-err" class="aviso aviso-r" hidden style="margin-top:10px"></div>
+        <div class="acciones"><span></span><button class="btn btn-p" id="b-cc">Registrar cuenta de cobro</button></div>
+      </form>
+    </details>
     <div class="filtros">
       <input id="caja-q" placeholder="Buscar concepto, estudiante, beneficiario, recibo…">
-      <select id="caja-tipo"><option value="">Ingresos y egresos</option><option value="ingreso">Solo ingresos</option><option value="egreso">Solo egresos</option></select>
+      <select id="caja-tipo"><option value="">Ingresos y egresos</option><option value="ingreso">Solo ingresos</option><option value="egreso">Solo egresos</option><option value="cc">Solo cuentas de cobro</option></select>
       <select id="caja-clase"><option value="">Todos los conceptos</option></select>
       <input id="caja-desde" type="date" title="Desde"><input id="caja-hasta" type="date" title="Hasta">
       <button type="button" class="mini-btn" id="caja-csv">⬇️ Excel (CSV)</button>
@@ -769,9 +803,33 @@
   const esFichaEstudiante = c => !!c.codigo && c.tipo !== "egreso" && c.tipo !== "ingreso" && !c.egreso;
   // ---------- 📒 CAJA: libro de ingresos y egresos ----------
   let caja = { manuales: [], estudiantes: [] };
+  // cuentas de las que se puede pagar: caja general + cada concepto de ingreso
+  const CUENTA_GENERAL = "Caja general";
+  const CUENTAS = [CUENTA_GENERAL, "Formularios de inscripción", "Matrículas", "Otros costos educativos", "Pensiones", "Certificados y constancias", "Extracurriculares",
+    "Uniformes", "Eventos y salidas", "Transporte escolar", "Alimentación", "Guardería / jornada extendida", "Donaciones", "Otros ingresos"];
+  // saldo de cada cuenta: lo que entró menos lo que se pagó desde ella
+  function saldosCuentas(lst) {
+    const g = {};
+    const s = k => (g[k] = g[k] || { ing: 0, deb: 0, n: 0 });
+    lst.filter(x => !x.anulado).forEach(x => { if (x.tipo === "ingreso") s(x.clase).ing += x.valor; else { const c = s(x.fuente || CUENTA_GENERAL); c.deb += x.valor; c.n++; } });
+    return g;
+  }
+  function disponible(cuenta) {
+    const mv = movimientos(), g = saldosCuentas(mv);
+    if (!cuenta) return null;
+    if (cuenta === CUENTA_GENERAL) return mv.reduce((a, x) => a + (x.anulado ? 0 : x.tipo === "ingreso" ? x.valor : -x.valor), 0);
+    const c = g[cuenta] || { ing: 0, deb: 0 }; return c.ing - c.deb;
+  }
+  $$(".sel-fuente").forEach(s => s.addEventListener("change", () => {
+    const d = disponible(s.value), out = s.form.querySelector(".disp-fuente");
+    out.textContent = d == null ? "" : pesos(d); out.style.color = d != null && d <= 0 ? "var(--rojo)" : "var(--ok)";
+  }));
+  // cuenta de cobro: valor pagado = valor de la cuenta − descuentos
+  $("#fcc").addEventListener("input", () => { const f = $("#fcc"); f.valor.value = Math.max(0, (Number(f.bruto.value) || 0) - (Number(f.retencion.value) || 0)) || ""; });
   $("#b-caja").onclick = async () => {
     $("#m-caja").hidden = false;
-    $("#feg").fecha.value = $("#fin").fecha.value = GRS.hoyISO();
+    $("#feg").fecha.value = $("#fin").fecha.value = $("#fcc").fecha.value = GRS.hoyISO();
+    $$(".sel-fuente").forEach(s => { const v = s.value; s.innerHTML = '<option value="">Seleccione…</option>' + CUENTAS.map(c => `<option>${esc(c)}</option>`).join(""); s.value = v; });
     $("#caja-estudiantes").innerHTML = lista.filter(i => i.estado !== "anulado").map(i => `<option value="${esc(nombreEst(i))} — ${esc(i.grado)}">`).join("");
     $("#t-caja").innerHTML = "<tbody><tr><td>Cargando…</td></tr></tbody>";
     try { await cargarCaja(); pintarCaja(); }
@@ -809,8 +867,12 @@
     });
     // otros ingresos y egresos registrados a mano
     caja.manuales.forEach(e => mv.push({ fecha: e.fecha, tipo: e.tipo, clase: e.categoria || (e.tipo === "ingreso" ? "Otros ingresos" : "Otros"), numero: e.numero, id: e.id, anulado: !!e.anulado,
-      detalle: e.concepto + (e.tipo === "egreso" ? (e.beneficiario ? " — " + e.beneficiario : "") : [e.estudiante && " — " + e.estudiante, e.pagador && " · pagó " + e.pagador].filter(Boolean).join("")),
-      doc: [e.documento && (e.tipo === "egreso" ? "Doc. " : "Recibo ") + e.documento, e.medio].filter(Boolean).join(" · "),
+      fuente: e.tipo === "egreso" ? (e.fuente || CUENTA_GENERAL) : "", cc: e.docTipo === "Cuenta de cobro",
+      detalle: (e.docTipo === "Cuenta de cobro" ? "Cuenta de cobro: " : "") + e.concepto + (e.periodo ? " (" + e.periodo + ")" : "") +
+        (e.tipo === "egreso" ? (e.beneficiario ? " — " + e.beneficiario + (e.idBenef ? " · " + e.idBenef : "") : "") : [e.estudiante && " — " + e.estudiante, e.pagador && " · pagó " + e.pagador].filter(Boolean).join("")),
+      doc: [e.documento && (e.docTipo === "Cuenta de cobro" ? "C. de cobro N.° " : e.tipo === "egreso" ? "Doc. " : "Recibo ") + e.documento,
+        e.bruto && Number(e.retencion) > 0 && `Valor ${pesos(e.bruto)} − descuentos ${pesos(e.retencion)}`, e.medio, e.destino,
+        e.tipo === "egreso" && "Se descuenta de: " + (e.fuente || CUENTA_GENERAL)].filter(Boolean).join(" · "),
       valor: Number(e.valor) || 0, soporte: !!e.tieneSoporte, notas: [e.notas, e.anulado && e.motivoAnulacion && "Anulado: " + e.motivoAnulacion].filter(Boolean).join(" · "), orden: e.creado || "" }));
     mv.sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)) || String(x.orden).localeCompare(String(y.orden)));
     let saldo = 0;
@@ -819,7 +881,7 @@
   }
   function filtrarCaja(mv, sinClase) {
     const q = $("#caja-q").value.trim().toLowerCase(), t = $("#caja-tipo").value, cl = sinClase ? "" : $("#caja-clase").value, d = $("#caja-desde").value, h = $("#caja-hasta").value;
-    return mv.filter(x => (!t || x.tipo === t) && (!cl || x.clase === cl) && (!d || x.fecha >= d) && (!h || x.fecha <= h) &&
+    return mv.filter(x => (!t || (t === "cc" ? x.cc : x.tipo === t)) && (!cl || x.clase === cl) && (!d || x.fecha >= d) && (!h || x.fecha <= h) &&
       (!q || [x.detalle, x.doc, x.clase, x.numero, x.notas].join(" ").toLowerCase().includes(q)));
   }
   function resumen(lst, tipo) {
@@ -845,6 +907,17 @@
       <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(egr)}</div><div class="l">Egresos${per}</div></div>
       <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(ing - egr)}</div><div class="l">Saldo${per}</div></div>`;
     $("#caja-ing").innerHTML = resumen(base, "ingreso"); $("#caja-egr").innerHTML = resumen(base, "egreso");
+    // saldo por cuenta
+    const g = saldosCuentas(base), ctas = CUENTAS.filter(c => g[c]).concat(Object.keys(g).filter(c => !CUENTAS.includes(c)));
+    const tI = ctas.reduce((a, c) => a + g[c].ing, 0), tD = ctas.reduce((a, c) => a + g[c].deb, 0);
+    $("#caja-ctas").innerHTML = !ctas.length ? `<tbody><tr><td style="color:var(--gris)">Sin movimientos en el periodo.</td></tr></tbody>` :
+      `<thead><tr><th>Cuenta</th><th style="text-align:right">Entró</th><th style="text-align:right">Pagos hechos desde ella</th><th style="text-align:right">Disponible</th></tr></thead><tbody>` +
+      ctas.map(c => { const x = g[c], d = x.ing - x.deb, gen = c === CUENTA_GENERAL;
+        return `<tr><td>${esc(c)}${gen ? ' <small style="color:var(--gris)">(pagos sin cuenta específica; salen del total)</small>' : ""}</td>
+          <td style="text-align:right;color:var(--ok)">${gen ? "—" : pesos(x.ing)}</td>
+          <td style="text-align:right;color:var(--rojo)">${x.deb ? pesos(x.deb) + ` <small style="color:var(--gris)">(${x.n})</small>` : "—"}</td>
+          <td style="text-align:right;font-weight:800;color:${gen ? "var(--gris)" : d < 0 ? "var(--rojo)" : "var(--azul)"}">${gen ? "—" : pesos(d)}</td></tr>`; }).join("") +
+      `<tr style="font-weight:800"><td>Total</td><td style="text-align:right">${pesos(tI)}</td><td style="text-align:right">${pesos(tD)}</td><td style="text-align:right;color:var(--azul)">${pesos(tI - tD)}</td></tr></tbody>`;
     $$("#caja-ing [data-cl], #caja-egr [data-cl]").forEach(tr => tr.onclick = () => { $("#caja-clase").value = tr.dataset.cl; pintarCaja(); $("#t-caja").scrollIntoView({ behavior: "smooth" }); });
     if (!f.length) { $("#t-caja").innerHTML = `<tbody><tr><td style="text-align:center;color:var(--gris);padding:24px">Sin movimientos${mv.length ? " con ese filtro" : ""}.</td></tr></tbody>`; return; }
     $("#t-caja").innerHTML = `<thead><tr><th>Fecha</th><th>N.°</th><th>Concepto</th><th>Detalle</th><th style="text-align:right">Ingreso</th><th style="text-align:right">Egreso</th><th style="text-align:right">Saldo</th><th></th></tr></thead><tbody>` +
@@ -887,19 +960,29 @@
     const f = ev.target, b = f.querySelector("button.btn"), err = f.querySelector(".aviso-r"), txt = b.textContent;
     b.disabled = true; b.textContent = "Guardando…"; err.hidden = true;
     try {
-      const extra = tipo === "ingreso" ? { pagador: f.pagador.value.trim(), estudiante: f.estudiante.value.trim() } : { beneficiario: f.beneficiario.value.trim() };
+      const cc = f.id === "fcc";
+      let extra = tipo === "ingreso" ? { pagador: f.pagador.value.trim(), estudiante: f.estudiante.value.trim() } : { beneficiario: f.beneficiario.value.trim(), fuente: f.fuente.value };
+      if (cc) Object.assign(extra, { docTipo: "Cuenta de cobro", idBenef: f.idBenef.value.trim(), telBenef: f.telBenef.value.trim(), fechaCuenta: f.fechaCuenta.value,
+        periodo: f.periodo.value.trim(), bruto: Number(f.bruto.value) || 0, retencion: Number(f.retencion.value) || 0, destino: f.destino.value.trim() });
+      if (tipo === "egreso") {
+        const v = Number(f.valor.value) || 0, d = disponible(f.fuente.value);
+        if (!v) throw new Error("El valor pagado debe ser mayor que cero.");
+        if (d != null && v > d && !confirm(`En "${f.fuente.value}" hay ${pesos(d)} disponibles y el pago es de ${pesos(v)}.\n\n¿Registrarlo de todas formas? Esa cuenta quedará en negativo.`)) throw new Error("No se registró: el pago supera lo disponible en la cuenta elegida.");
+      }
       const numero = await registrarMovimiento(tipo, f, extra);
       const fe = f.fecha.value; f.reset(); f.fecha.value = fe;
-      await cargarCaja(); pintarCaja(); toast((tipo === "ingreso" ? "Ingreso " : "Egreso ") + numero + " registrado ✓");
+      f.querySelectorAll(".disp-fuente").forEach(x => x.textContent = "");
+      await cargarCaja(); pintarCaja(); toast((cc ? "Cuenta de cobro " : tipo === "ingreso" ? "Ingreso " : "Egreso ") + numero + " registrado ✓");
     } catch (e) { console.error(e); err.textContent = e.message || "No se pudo registrar."; err.hidden = false; }
     finally { b.disabled = false; b.textContent = txt; }
   }
   $("#feg").onsubmit = ev => enviarMovimiento(ev, "egreso");
   $("#fin").onsubmit = ev => enviarMovimiento(ev, "ingreso");
+  $("#fcc").onsubmit = ev => enviarMovimiento(ev, "egreso");
   $("#caja-csv").onclick = () => {
     const f = filtrarCaja(movimientos()), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-    const csv = "\ufeff" + ["Fecha", "N.°", "Tipo", "Concepto", "Detalle", "Documento", "Ingreso", "Egreso", "Saldo", "Estado"].map(q).join(";") + "\n" +
-      f.map(x => [x.fecha, x.numero || "", x.tipo, x.clase, x.detalle, x.doc, x.tipo === "ingreso" ? x.valor : "", x.tipo === "egreso" ? x.valor : "", x.saldo, x.anulado ? "Anulado" : ""].map(q).join(";")).join("\n");
+    const csv = "\ufeff" + ["Fecha", "N.°", "Tipo", "Concepto", "Detalle", "Documento", "Cuenta debitada", "Ingreso", "Egreso", "Saldo", "Estado"].map(q).join(";") + "\n" +
+      f.map(x => [x.fecha, x.numero || "", x.cc ? "cuenta de cobro" : x.tipo, x.clase, x.detalle, x.doc, x.fuente || "", x.tipo === "ingreso" ? x.valor : "", x.tipo === "egreso" ? x.valor : "", x.saldo, x.anulado ? "Anulado" : ""].map(q).join(";")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = `caja-${C.anio}-${GRS.hoyISO()}.csv`; a.click();
   };
