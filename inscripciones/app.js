@@ -166,6 +166,24 @@
     return [tipo, tipo === "Apartamento" && i.torre && "Torre " + i.torre, tipo === "Apartamento" && i.apto && "Apto " + i.apto,
       i.conjunto && "Conjunto " + i.conjunto].filter(Boolean).join(" · ");
   }
+  // ---------- listas de útiles por grado (config/utiles<año>_<grado>, PDF ≤ 700 KB) ----------
+  const utilesId = g => "utiles" + C.anio + "_" + String(g).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "");
+  function pdfComoDato(file) {
+    return new Promise((ok, fail) => {
+      if (!file || file.type !== "application/pdf") return fail(new Error("Suba el archivo en PDF."));
+      if (file.size > 700 * 1024) return fail(new Error("El PDF pesa más de 700 KB. Redúzcalo (por ejemplo en ilovepdf.com → Comprimir PDF) e intente de nuevo."));
+      const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => fail(new Error("No se pudo leer el PDF")); fr.readAsDataURL(file);
+    });
+  }
+  // Abre un PDF guardado como data: en una pestaña nueva (para ver o imprimir)
+  function abrirPdf(data, nombre) {
+    if (!/^data:application\/pdf;base64,/.test(data || "")) { alert("No se encontró el PDF."); return; }
+    const bin = atob(data.split(",")[1]), bytes = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    const w = window.open(url, "_blank");
+    if (!w) { const a = document.createElement("a"); a.href = url; a.download = nombre || "lista-utiles.pdf"; a.click(); }
+  }
   // ¿Todavía se reciben inscripciones de continuidad?
   function continuidadAbierta(cfg) {
     return !cfg.cierreContinuidad || hoyISO() <= cfg.cierreContinuidad;
@@ -262,6 +280,15 @@
       const m = coleccion.all(col); m[id] = Object.assign(m[id] || {}, patch);
       Object.keys(patch).forEach(k => { if (patch[k] === null) delete m[id][k]; });
       coleccion.put(col, m);
+    },
+    // Borra un documento (solo el colegio tiene permiso)
+    async borrar(col, id) {
+      if (fs) return fs.collection(col).doc(id).delete();
+      const m = coleccion.all(col); delete m[id]; coleccion.put(col, m);
+    },
+    async borrarInscripcion(codigo) {
+      if (fs) return fs.collection("inscripciones").doc(codigo).delete();
+      const m = local.all(); delete m[codigo]; local.put(m);
     },
     async todos(col) {
       if (fs) { const q = await fs.collection(col).where("anio", "==", C.anio).get(); return q.docs.map(d => d.data()); }
@@ -527,5 +554,5 @@
   }
 
   window.GRS = { C, GRADOS, ESTADOS, Store, esc, pesos, fecha, edad, nombreEst, estadoReal, telWa, hoja, imprimir, hoyISO, valorPara, TIPOS, fotoReducida, fotoSrc,
-    GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
+    utilesId, pdfComoDato, abrirPdf, GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
 })();

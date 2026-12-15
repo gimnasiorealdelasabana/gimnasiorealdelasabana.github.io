@@ -525,13 +525,16 @@ ${linkFirma(k)}`;
     enlazarCab(); enlazarImp();
   }
   async function pintarFinal() {
-    const c = a.carnet ? await Store.doc("carnets", a.carnet) : null;
+    const [c, ut] = await Promise.all([a.carnet ? Store.doc("carnets", a.carnet) : null, Store.doc("config", GRS.utilesId(i.grado)).catch(() => null)]);
     if (c && fotoSrc(i)) c.photo = fotoSrc(i);
     V.innerHTML = cab() + `<div class="card">${etapas(5)}
       <div class="aviso aviso-ok">🎉 <b>¡Matrícula ${C.anio} confirmada!</b> Folio N.° ${esc(m.folio)}. Bienvenidos al Colegio Gimnasio Real de la Sabana.</div>
       ${c ? `<h2>Carné digital ${C.anio}</h2><div id="v-carne" style="margin:10px 0 6px">${DOCS.carne(c)}</div>
         <div class="acciones" style="justify-content:center"><a class="btn btn-ok" href="carnet.html?id=${encodeURIComponent(c.id)}${DEMO_Q}" target="_blank" rel="noopener">Abrir carné</a></div>` : ""}
+      ${ut ? `<div class="aviso aviso-ok" style="margin-top:12px">📚 <b>Lista de útiles ${C.anio} — ${esc(i.grado)}</b><br>Puede verla, descargarla o imprimirla.
+        <div class="acciones" style="margin:10px 0 0;justify-content:flex-start"><button class="btn btn-a" id="b-utiles">📚 Ver lista de útiles</button></div></div>` : ""}
       ${botonesDocs()}${docsColegio()}</div>`;
+    if (ut) $("#b-utiles").onclick = () => GRS.abrirPdf(ut.data, "Lista de útiles " + i.grado + ".pdf");
     if (c) DOCS.pintarQR($("#v-carne"));
     enlazarCab(); enlazarImp();
   }

@@ -81,6 +81,7 @@
       <button id="b-link">🔗 Copiar link</button>
       <button id="b-wa">📲 Enviar a padres</button>
       <button id="b-folios" title="Imprime un folio por página (si hay un grado elegido en el filtro, solo ese grado)">🖨️ Folios</button>
+      <button id="b-caja">📒 Caja</button>
       <button id="b-cartera">💰 Cartera <span class="anio"></span></button>
       <button id="b-csv">⬇️ Excel (CSV)</button>
       <button id="b-cfg">⚙️ Configuración</button>
@@ -145,6 +146,10 @@
         <div style="overflow-x:auto"><table class="t-cfg" id="cfg-docs"></table></div>
         <button type="button" class="mini-btn" id="b-add-doc" style="margin-top:8px">+ Agregar documento</button></div>
 
+      <div class="sub">📚 Listas de útiles por grado</div>
+      <div class="c12"><p class="nota" style="margin:0 0 6px">Suba un PDF por grado (máx. 700 KB). Se guarda al subirlo. La familia lo ve y lo puede imprimir en su página de matrícula cuando la matrícula está confirmada y el carné generado.</p>
+        <div style="overflow-x:auto"><table class="t-cfg" id="cfg-utiles"></table></div></div>
+
       <div class="sub">Datos legales del colegio (factura, folio, contrato)</div>
       <div class="c8"><label class="f">Razón social</label><input name="razonSocial" placeholder="Como aparece en el RUT"></div>
       <div class="c4"><label class="f">NIT</label><input name="nit"></div>
@@ -205,6 +210,43 @@
     <div id="edit-err" class="aviso aviso-r" hidden style="margin-top:12px"></div>
     <div class="acciones"><button type="button" class="btn btn-s" data-cerrar>Cancelar</button><button class="btn btn-a" id="b-edit">Guardar corrección</button></div>
   </form>
+</div>
+
+<!-- ============ MODAL CAJA (contabilidad) ============ -->
+<div class="modal" id="m-caja" hidden>
+  <div class="card" style="max-width:1150px">
+    <div class="modal-cab"><h2>📒 Caja <span class="anio"></span> — ingresos y egresos</h2><button type="button" class="x" data-cerrar>✕</button></div>
+    <p class="ayuda">Los ingresos se toman solos de inscripciones, matrículas y pensiones registradas. Los egresos (salidas) los registra el colegio aquí, con su soporte si lo hay.</p>
+    <div id="caja-res" class="kpis" style="grid-template-columns:repeat(3,1fr)"></div>
+    <details id="caja-nuevo" class="card" style="box-shadow:none;border:1.5px solid var(--linea);margin-bottom:14px">
+      <summary style="cursor:pointer;font-weight:800;color:var(--rojo-osc)">➖ Registrar un egreso (salida de dinero)</summary>
+      <form id="feg" style="margin-top:12px">
+        <div class="grid">
+          <div class="c3"><label class="f">Fecha *</label><input name="fecha" type="date" required></div>
+          <div class="c6"><label class="f">Concepto *</label><input name="concepto" required placeholder="Ej.: Pago de energía noviembre"></div>
+          <div class="c3"><label class="f">Valor *</label><input name="valor" type="number" min="1" step="1" required></div>
+          <div class="c4"><label class="f">Categoría *</label><select name="categoria" required>
+            <option value="">Seleccione…</option><option>Nómina y honorarios</option><option>Servicios públicos</option><option>Arriendo</option><option>Materiales y papelería</option>
+            <option>Mantenimiento y aseo</option><option>Alimentación</option><option>Transporte</option><option>Eventos y actividades</option>
+            <option>Impuestos y trámites</option><option>Bancos</option><option>Otros</option></select></div>
+          <div class="c4"><label class="f">Pagado a (beneficiario / proveedor)</label><input name="beneficiario"></div>
+          <div class="c4"><label class="f">Medio de pago</label><select name="medio"><option>Efectivo</option><option>Transferencia</option><option>Consignación</option><option>Nequi / Daviplata</option><option>Otro</option></select></div>
+          <div class="c4"><label class="f">N.° factura o recibo</label><input name="documento"></div>
+          <div class="c8"><label class="f">Soporte (foto o PDF de la factura o recibo, si lo hay)</label><input name="soporte" type="file" accept="image/*,application/pdf"></div>
+          <div class="c12"><label class="f">Notas</label><input name="notas"></div>
+        </div>
+        <div id="eg-err" class="aviso aviso-r" hidden style="margin-top:10px"></div>
+        <div class="acciones"><span></span><button class="btn btn-p" id="b-eg">Registrar egreso</button></div>
+      </form>
+    </details>
+    <div class="filtros">
+      <input id="caja-q" placeholder="Buscar concepto, estudiante, beneficiario, recibo…">
+      <select id="caja-tipo"><option value="">Ingresos y egresos</option><option value="ingreso">Solo ingresos</option><option value="egreso">Solo egresos</option></select>
+      <input id="caja-desde" type="date" title="Desde"><input id="caja-hasta" type="date" title="Hasta">
+      <button type="button" class="mini-btn" id="caja-csv">⬇️ Excel (CSV)</button>
+    </div>
+    <div class="tabla-wrap"><table class="t" id="t-caja"></table></div>
+  </div>
 </div>
 
 <!-- ============ MODAL CARTERA ============ -->
@@ -612,14 +654,14 @@
     $("#m-cartera").hidden = false;
     $("#t-cartera").innerHTML = "<tbody><tr><td>Cargando…</td></tr></tbody>";
     try {
-      cartera = await Store.todos("cartera");
+      cartera = (await Store.todos("cartera")).filter(esFichaEstudiante);
       // pagos de matrícula ya aprobados que todavía no estén en cartera (p. ej. aprobados antes de este cambio)
       const ya = new Set(cartera.filter(c => !c.anulado).map(c => c.codigo));
       const faltan = lista.filter(i => estadoReal(i) === "guardado" && estadoPagoMat(mats[i.codigo], adms[i.codigo]) === "aprobado" && !ya.has(i.codigo));
       if (faltan.length) {
         $("#t-cartera").innerHTML = `<tbody><tr><td>Registrando ${faltan.length} pago(s) aprobado(s) en cartera…</td></tr></tbody>`;
         for (const i of faltan) await registrarEnCartera(i);
-        cartera = await Store.todos("cartera");
+        cartera = (await Store.todos("cartera")).filter(esFichaEstudiante);
         toast(faltan.length + " pago(s) aprobado(s) agregado(s) a cartera");
       }
       pintarCartera();
@@ -670,6 +712,151 @@
     }
     try { await Store.campos("cartera", codigo, { meses: c.meses }); pintarCartera(); toast("Cartera actualizada ✓"); }
     catch (e) { console.error(e); toast("No se pudo guardar: " + e.message); }
+  }
+
+  // ---------- eliminar una inscripción (p. ej. formulario hecho dos veces) ----------
+  async function eliminarInscripcion(i) {
+    const m = mats[i.codigo], a = adms[i.codigo];
+    const tienePagos = !!(i.pago || (a && a.pago));
+    const otras = lista.filter(x => x.codigo !== i.codigo && x.numDoc === i.numDoc);
+    let aviso = `Se borrará DEFINITIVAMENTE la inscripción ${i.codigo} de ${nombreEst(i)} (${i.grado}).`;
+    if (otras.length) aviso += `\n\nHay ${otras.length} inscripción(es) más con el mismo documento: ${otras.map(x => x.codigo + " (" + ESTADOS[estadoReal(x)].txt + ")").join(", ")}. Conserve la que tenga el pago o la matrícula.`;
+    if (tienePagos || m) aviso += "\n\n⚠️ ESTA inscripción tiene pagos o matrícula registrados: también se borran su matrícula, documentos, carné y su registro en cartera.";
+    if (!confirm(aviso + "\n\nEsta acción no se puede deshacer. ¿Continuar?")) return;
+    if ((tienePagos || m) && prompt("Para confirmar escriba: ELIMINAR") !== "ELIMINAR") { toast("No se eliminó"); return; }
+    try {
+      const ids = new Set(["soportePago", "foto"].concat(Object.keys((m && m.docs) || {}), Object.keys((m && m.subidos) || {})));
+      for (const k of ids) await Store.borrar("matriculas_docs", i.codigo + "_" + k).catch(() => {});
+      if (a && a.carnet) await Store.borrar("carnets", a.carnet).catch(() => {});
+      await Store.borrar("cartera", i.codigo).catch(() => {});
+      if (a) await Store.borrar("matriculas_admin", i.codigo).catch(() => {});
+      if (m) await Store.borrar("matriculas", i.codigo).catch(() => {});
+      await Store.borrarInscripcion(i.codigo);
+      lista = lista.filter(x => x.codigo !== i.codigo); delete mats[i.codigo]; delete adms[i.codigo];
+      cfg = await Store.recalcularOcupados(lista);
+      $("#m-det").hidden = true; pintar(); toast("Inscripción eliminada");
+    } catch (e) { console.error(e); toast("No se pudo eliminar: " + e.message); }
+  }
+
+  // En la colección "cartera" conviven las fichas de estudiantes, los egresos y sus soportes
+  const esFichaEstudiante = c => !!c.codigo && c.tipo !== "egreso" && !c.egreso;
+  // ---------- 📒 CAJA: libro de ingresos y egresos ----------
+  let caja = { egresos: [], estudiantes: [] };
+  $("#b-caja").onclick = async () => {
+    $("#m-caja").hidden = false;
+    $("#feg").fecha.value = GRS.hoyISO();
+    $("#t-caja").innerHTML = "<tbody><tr><td>Cargando…</td></tr></tbody>";
+    try { await cargarCaja(); pintarCaja(); }
+    catch (e) { console.error(e); $("#t-caja").innerHTML = `<tbody><tr><td>No se pudo cargar: ${esc(e.message)}</td></tr></tbody>`; }
+  };
+  async function cargarCaja() {
+    const todo = await Store.todos("cartera");
+    caja.egresos = todo.filter(c => c.tipo === "egreso");
+    caja.estudiantes = todo.filter(c => esFichaEstudiante(c) && !c.anulado);
+  }
+  // Ingresos: inscripciones pagadas, facturas de matrícula pagadas y pensiones registradas en cartera
+  function movimientos() {
+    const mv = [];
+    lista.filter(i => i.pago && Number(i.pago.valor) > 0 && i.estado !== "anulado").forEach(i => mv.push({
+      fecha: i.pago.fecha || (i.pago.registrado || "").slice(0, 10), tipo: "ingreso", clase: "Inscripción",
+      detalle: `Inscripción — ${nombreEst(i)} (${i.grado})`, doc: i.pago.recibo ? "Recibo " + i.pago.recibo : "", valor: Number(i.pago.valor) || 0, orden: i.pago.registrado || "" }));
+    caja.estudiantes.forEach(c => {
+      if (Number(c.pagadoFactura) > 0) mv.push({ fecha: (c.pagoFactura && c.pagoFactura.fecha) || (c.creado || "").slice(0, 10), tipo: "ingreso", clase: "Matrícula",
+        detalle: `Factura de matrícula ${c.factura || ""} — ${c.estudiante} (${c.grado})`, doc: c.pagoFactura && c.pagoFactura.recibo ? "Recibo " + c.pagoFactura.recibo : (c.pagoFactura && c.pagoFactura.ref ? "Ref. " + c.pagoFactura.ref : ""),
+        valor: Number(c.pagadoFactura) || 0, orden: c.creado || "" });
+      MESES.forEach((mes, n) => { const x = (c.meses || {})[mes];
+        // la pensión de febrero pagada con la matrícula ya está dentro de la factura: no se cuenta dos veces
+        if (x && x.estado === "pagado" && x.recibo) mv.push({ fecha: x.fecha || "", tipo: "ingreso", clase: "Pensión",
+          detalle: `Pensión ${mes} — ${c.estudiante} (${c.grado})`, doc: "Recibo " + x.recibo, valor: Number(x.valor) || 0, orden: x.fecha || "" }); });
+    });
+    caja.egresos.forEach(e => mv.push({ fecha: e.fecha, tipo: "egreso", clase: e.categoria || "Egreso", numero: e.numero, id: e.id, anulado: !!e.anulado,
+      detalle: e.concepto + (e.beneficiario ? " — " + e.beneficiario : ""), doc: [e.documento && "Doc. " + e.documento, e.medio].filter(Boolean).join(" · "),
+      valor: Number(e.valor) || 0, soporte: !!e.tieneSoporte, notas: e.notas || "", por: e.registradoPor || "", orden: e.creado || "" }));
+    mv.sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)) || String(x.orden).localeCompare(String(y.orden)));
+    let saldo = 0;
+    mv.forEach(x => { if (!x.anulado) saldo += x.tipo === "ingreso" ? x.valor : -x.valor; x.saldo = saldo; });
+    return mv;
+  }
+  function filtrarCaja(mv) {
+    const q = $("#caja-q").value.trim().toLowerCase(), t = $("#caja-tipo").value, d = $("#caja-desde").value, h = $("#caja-hasta").value;
+    return mv.filter(x => (!t || x.tipo === t) && (!d || x.fecha >= d) && (!h || x.fecha <= h) &&
+      (!q || [x.detalle, x.doc, x.clase, x.numero, x.notas].join(" ").toLowerCase().includes(q)));
+  }
+  function pintarCaja() {
+    const mv = movimientos(), f = filtrarCaja(mv);
+    const ing = f.filter(x => x.tipo === "ingreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
+    const egr = f.filter(x => x.tipo === "egreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
+    $("#caja-res").innerHTML = `<div class="kpi"><div class="n" style="font-size:20px;color:var(--ok)">${pesos(ing)}</div><div class="l">Ingresos${f.length !== mv.length ? " (filtro)" : ""}</div></div>
+      <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(egr)}</div><div class="l">Egresos${f.length !== mv.length ? " (filtro)" : ""}</div></div>
+      <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(ing - egr)}</div><div class="l">Saldo${f.length !== mv.length ? " (filtro)" : ""}</div></div>`;
+    if (!f.length) { $("#t-caja").innerHTML = `<tbody><tr><td style="text-align:center;color:var(--gris);padding:24px">Sin movimientos${mv.length ? " con ese filtro" : ""}.</td></tr></tbody>`; return; }
+    $("#t-caja").innerHTML = `<thead><tr><th>Fecha</th><th>N.°</th><th>Tipo</th><th>Detalle</th><th style="text-align:right">Ingreso</th><th style="text-align:right">Egreso</th><th style="text-align:right">Saldo</th><th></th></tr></thead><tbody>` +
+      f.map(x => `<tr style="${x.anulado ? "opacity:.45;text-decoration:line-through" : ""}">
+        <td style="white-space:nowrap">${fecha(x.fecha)}</td><td class="mono">${esc(x.numero || "")}</td>
+        <td><span class="pill ${x.tipo === "ingreso" ? "st-ok" : "st-venc"}">${esc(x.clase)}</span></td>
+        <td>${esc(x.detalle)}${x.doc ? `<br><small style="color:var(--gris)">${esc(x.doc)}</small>` : ""}${x.notas ? `<br><small style="color:var(--gris)">${esc(x.notas)}</small>` : ""}${x.anulado ? '<br><small style="color:var(--rojo)">ANULADO</small>' : ""}</td>
+        <td style="text-align:right;color:var(--ok);white-space:nowrap">${x.tipo === "ingreso" ? pesos(x.valor) : ""}</td>
+        <td style="text-align:right;color:var(--rojo);white-space:nowrap">${x.tipo === "egreso" ? pesos(x.valor) : ""}</td>
+        <td style="text-align:right;font-weight:800;white-space:nowrap">${pesos(x.saldo)}</td>
+        <td style="white-space:nowrap">${x.soporte ? `<button type="button" class="mini-btn" data-sop="${esc(x.id)}">📎 Soporte</button>` : ""}
+          ${x.tipo === "egreso" && !x.anulado ? `<button type="button" class="mini-btn" data-anu="${esc(x.id)}" title="Anular egreso">✕</button>` : ""}</td></tr>`).join("") + "</tbody>";
+    $$("#t-caja [data-sop]").forEach(b => b.onclick = async () => {
+      const d = await Store.doc("cartera", "egsop_" + b.dataset.sop).catch(() => null);
+      if (d && d.tipo === "pdf") GRS.abrirPdf(d.data, d.nombre); else verArchivo(d);
+    });
+    $$("#t-caja [data-anu]").forEach(b => b.onclick = async () => {
+      const e = caja.egresos.find(x => x.id === b.dataset.anu); if (!e) return;
+      const mo = prompt(`¿Anular el egreso ${e.numero} (${pesos(e.valor)})? Queda en el libro tachado.\n\nMotivo:`); if (!mo) return;
+      try { await Store.campos("cartera", e.id, { anulado: true, motivoAnulacion: mo, anuladoPor: Store.usuario(), anuladoEl: new Date().toISOString() });
+        await cargarCaja(); pintarCaja(); toast("Egreso anulado"); } catch (er) { toast("No se pudo anular: " + er.message); }
+    });
+  }
+  ["#caja-q", "#caja-tipo", "#caja-desde", "#caja-hasta"].forEach(sel => $(sel).addEventListener("input", pintarCaja));
+  $("#feg").onsubmit = async ev => {
+    ev.preventDefault();
+    const f = ev.target, b = $("#b-eg"); b.disabled = true; b.textContent = "Guardando…"; $("#eg-err").hidden = true;
+    try {
+      const n = await Store.siguiente("egreso" + C.anio), numero = "EG-" + String(n).padStart(4, "0"), id = "egreso_" + numero;
+      const arch = f.soporte.files[0];
+      let sop = null;
+      if (arch) sop = arch.type === "application/pdf" ? { data: await GRS.pdfComoDato(arch), tipo: "pdf", nombre: arch.name } : await GRS.archivoReducido(arch);
+      if (sop) await Store.poner("cartera", "egsop_" + id, Object.assign({ egreso: id }, sop));
+      await Store.poner("cartera", id, { id, tipo: "egreso", anio: C.anio, numero, fecha: f.fecha.value, concepto: f.concepto.value.trim(),
+        valor: Number(f.valor.value) || 0, categoria: f.categoria.value, beneficiario: f.beneficiario.value.trim(), medio: f.medio.value,
+        documento: f.documento.value.trim(), notas: f.notas.value.trim(), tieneSoporte: !!sop, registradoPor: Store.usuario(), creado: new Date().toISOString() });
+      const fe = f.fecha.value; f.reset(); f.fecha.value = fe;
+      await cargarCaja(); pintarCaja(); toast("Egreso " + numero + " registrado ✓");
+    } catch (e) { console.error(e); $("#eg-err").textContent = e.message || "No se pudo registrar."; $("#eg-err").hidden = false; }
+    finally { b.disabled = false; b.textContent = "Registrar egreso"; }
+  };
+  $("#caja-csv").onclick = () => {
+    const f = filtrarCaja(movimientos()), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const csv = "\ufeff" + ["Fecha", "N.°", "Tipo", "Clase", "Detalle", "Documento", "Ingreso", "Egreso", "Saldo", "Estado"].map(q).join(";") + "\n" +
+      f.map(x => [x.fecha, x.numero || "", x.tipo, x.clase, x.detalle, x.doc, x.tipo === "ingreso" ? x.valor : "", x.tipo === "egreso" ? x.valor : "", x.saldo, x.anulado ? "Anulado" : ""].map(q).join(";")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `caja-${C.anio}-${GRS.hoyISO()}.csv`; a.click();
+  };
+
+  // ---------- 📚 listas de útiles por grado ----------
+  async function pintarUtiles() {
+    const t = $("#cfg-utiles"); t.innerHTML = "<tr><td>Cargando…</td></tr>";
+    const docs = await Promise.all(GRADOS.map(g => Store.doc("config", GRS.utilesId(g)).catch(() => null)));
+    t.innerHTML = `<tr><th>Grado</th><th>Lista cargada</th><th></th></tr>` + GRADOS.map((g, n) => { const d = docs[n];
+      return `<tr><td><b>${g}</b></td><td>${d ? `✔ ${esc(d.nombre || "lista.pdf")}<br><small style="color:var(--gris)">${fecha(d.subido, true)}</small>` : '<span style="color:var(--gris)">Sin lista</span>'}</td>
+        <td style="white-space:nowrap"><label class="mini-btn" style="cursor:pointer">📎 ${d ? "Cambiar" : "Subir PDF"}<input type="file" accept="application/pdf" data-ut="${g}" hidden></label>
+        ${d ? `<button type="button" class="mini-btn" data-utver="${g}">Ver</button><button type="button" class="mini-btn" data-utdel="${g}">Quitar</button>` : ""}</td></tr>`; }).join("");
+    t.querySelectorAll("[data-ut]").forEach(inp => inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = ""; if (!f) return;
+      try { const data = await GRS.pdfComoDato(f);
+        await Store.poner("config", GRS.utilesId(inp.dataset.ut), { grado: inp.dataset.ut, anio: C.anio, nombre: f.name, data, subido: new Date().toISOString(), por: Store.usuario() });
+        toast("Lista de útiles de " + inp.dataset.ut + " guardada ✓"); pintarUtiles();
+      } catch (e) { alert(e.message); }
+    });
+    t.querySelectorAll("[data-utver]").forEach(b => b.onclick = async () => { const d = await Store.doc("config", GRS.utilesId(b.dataset.utver)); GRS.abrirPdf(d && d.data, d && d.nombre); });
+    t.querySelectorAll("[data-utdel]").forEach(b => b.onclick = async () => {
+      if (!confirm("¿Quitar la lista de útiles de " + b.dataset.utdel + "?")) return;
+      await Store.borrar("config", GRS.utilesId(b.dataset.utdel)); toast("Lista quitada"); pintarUtiles();
+    });
   }
 
   // ---------- corregir datos del estudiante (solo el colegio) ----------
@@ -809,6 +996,7 @@
         ${i.estado === "guardado" && !mats[i.codigo] && !adms[i.codigo] ? `<button class="btn btn-s" id="d-revertir">Revertir pago</button>` : ""}
         ${i.estado === "liberado" || i.estado === "anulado" ? `<button class="btn btn-s" id="d-reactivar">Reactivar inscripción</button>` : ""}
         ${i.estado !== "anulado" && i.estado !== "guardado" ? `<button class="btn btn-s" id="d-anular" style="color:var(--rojo)">Anular</button>` : ""}
+        <button class="btn btn-s" id="d-eliminar" style="color:var(--rojo)">🗑 Eliminar (duplicada)</button>
       </div>
       <div class="det">
         <h4>Estudiante</h4>
@@ -888,6 +1076,7 @@
       cambiar({ venceEl: v.toISOString(), nota: "Plazo ampliado " + n + " días" }, "Plazo ampliado hasta " + fecha(v.toISOString()));
     });
     on("#d-liberar", () => { if (confirm("¿Liberar el cupo? La inscripción queda registrada pero sin cupo.")) cambiar({ estado: "liberado", nota: "Cupo liberado por no pago" }, "Cupo liberado"); });
+    on("#d-eliminar", () => eliminarInscripcion(i));
     on("#d-anular", () => { const m = prompt("Motivo de la anulación (ej.: duplicada, desistió):"); if (m) cambiar({ estado: "anulado", nota: "Anulada: " + m }, "Inscripción anulada"); });
     on("#d-revertir", () => { if (confirm("¿Revertir el pago? La inscripción vuelve a 'Pendiente de pago'.")) cambiar({ estado: "pendiente", pago: null, nota: "Pago revertido" }, "Pago revertido"); });
     on("#d-reactivar", () => {
@@ -988,6 +1177,7 @@
     f.rector.value = lg.rector || ""; f.cargoRector.value = lg.cargoRector || ""; f.direccionCol.value = lg.direccion || ""; f.telefonoCol.value = lg.telefono || "";
     f.ccRector.value = lg.ccRector || ""; f.correoCol.value = lg.correo || ""; f.moraPct.value = lg.moraPct ?? 10;
     firmaImg = lg.firmaImg || ""; pintarFirma();
+    pintarUtiles();
     f.secretaria.value = lg.secretaria || ""; f.cargoSecretaria.value = lg.cargoSecretaria || "";
     firmaSecImg = lg.firmaSecretariaImg || ""; pintarFirmaSec();
     $("#m-cfg").hidden = false;
