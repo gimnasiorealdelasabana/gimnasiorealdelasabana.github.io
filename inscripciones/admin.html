@@ -217,11 +217,11 @@
   <div class="card" style="max-width:1150px">
     <div class="modal-cab"><h2>📒 Caja <span class="anio"></span> — ingresos y egresos</h2><button type="button" class="x" data-cerrar>✕</button></div>
     <p class="ayuda">Los ingresos de <b>formularios de inscripción</b>, <b>matrículas</b> (separadas en matrícula, otros costos educativos y pensión de febrero) y <b>pensiones</b> se toman solos. Los <b>otros ingresos</b> (certificados, extracurriculares…), los <b>egresos</b> y las <b>cuentas de cobro</b> los registra el colegio aquí, con soporte. Cada pago se descuenta de la cuenta que usted elija (matrículas, formularios, pensiones… o caja general).</p>
-    <div id="caja-res" class="kpis" style="grid-template-columns:repeat(3,1fr)"></div>
+    <div id="caja-res" class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
     <div class="grid" style="margin-bottom:14px">
       <div class="c6"><h3 style="margin:0 0 6px;color:var(--ok)">Ingresos por concepto</h3><table class="t" id="caja-ing"></table></div>
       <div class="c6"><h3 style="margin:0 0 6px;color:var(--rojo)">Egresos por categoría</h3><table class="t" id="caja-egr"></table></div>
-      <div class="c12"><h3 style="margin:0 0 6px;color:var(--azul)">Saldo por cuenta (lo que entró, lo que se ha pagado de ella y lo que queda)</h3><table class="t" id="caja-ctas"></table></div>
+      <div class="c12"><h3 style="margin:0 0 6px;color:var(--azul)">Saldo por cuenta (lo que entró, lo que se ha pagado de ella y lo que queda)</h3><div class="tabla-wrap"><table class="t" id="caja-ctas"></table></div></div>
     </div>
     <details class="card" style="box-shadow:none;border:1.5px solid var(--linea);margin-bottom:10px">
       <summary style="cursor:pointer;font-weight:800;color:var(--ok)">➕ Registrar otro ingreso (certificados, extracurriculares, uniformes…)</summary>
@@ -299,9 +299,33 @@
         <div class="acciones"><span></span><button class="btn btn-p" id="b-cc">Registrar cuenta de cobro</button></div>
       </form>
     </details>
+    <details class="card" id="d-pres" style="box-shadow:none;border:1.5px solid var(--azul);margin-bottom:14px">
+      <summary style="cursor:pointer;font-weight:800;color:var(--azul)">🤝 Préstamos a CORPOSEPI (sin interés) — <span id="pres-resumen"></span></summary>
+      <p class="ayuda" style="margin-top:10px">El dinero prestado <b>sale de la caja del Gimnasio</b> (baja el disponible de la cuenta que elija), pero <b>no es un gasto</b>: queda como dinero por cobrar. Cada devolución vuelve a la cuenta que elija y baja lo pendiente. No se cuentan como egresos ni como ingresos del colegio.</p>
+      <div id="pres-kpis" class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
+      <form id="fpr" style="margin-top:12px">
+        <input type="hidden" name="categoria" value="">
+        <div class="grid">
+          <div class="c4"><label class="f">Movimiento *</label><select name="mov" required>
+            <option value="prestamo">Préstamo: sale dinero del Gimnasio hacia CORPOSEPI</option>
+            <option value="devolucion">Devolución: CORPOSEPI le devuelve al Gimnasio</option></select></div>
+          <div class="c4"><label class="f">Fecha *</label><input name="fecha" type="date" required></div>
+          <div class="c4"><label class="f">Valor *</label><input name="valor" type="number" min="1" step="1" required></div>
+          <div class="c4"><label class="f" id="pr-lbl-cta">Sale de (cuenta del Gimnasio) *</label><select name="fuente" class="sel-fuente" required></select></div>
+          <div class="c4"><label class="f">Disponible en esa cuenta</label><div class="disp-fuente" style="padding:9px 0;font-weight:800"></div></div>
+          <div class="c4"><label class="f">Medio</label><select name="medio"><option>Efectivo</option><option>Transferencia</option><option>Consignación</option><option>Nequi / Daviplata</option><option>Otro</option></select></div>
+          <div class="c8"><label class="f">Descripción</label><input name="concepto" placeholder="Ej.: Apoyo mientras llegan las matrículas de CORPOSEPI"></div>
+          <div class="c4"><label class="f">N.° comprobante o referencia</label><input name="documento"></div>
+          <div class="c8"><label class="f">Soporte (foto o PDF, si lo hay)</label><input name="soporte" type="file" accept="image/*,application/pdf"></div>
+          <div class="c4"><label class="f">Notas</label><input name="notas"></div>
+        </div>
+        <div id="pr-err" class="aviso aviso-r" hidden style="margin-top:10px"></div>
+        <div class="acciones"><span></span><button class="btn btn-p" id="b-pr">Registrar préstamo</button></div>
+      </form>
+    </details>
     <div class="filtros">
       <input id="caja-q" placeholder="Buscar concepto, estudiante, beneficiario, recibo…">
-      <select id="caja-tipo"><option value="">Ingresos y egresos</option><option value="ingreso">Solo ingresos</option><option value="egreso">Solo egresos</option><option value="cc">Solo cuentas de cobro</option></select>
+      <select id="caja-tipo"><option value="">Ingresos y egresos</option><option value="ingreso">Solo ingresos</option><option value="egreso">Solo egresos</option><option value="cc">Solo cuentas de cobro</option><option value="pres">Solo préstamos a CORPOSEPI</option></select>
       <select id="caja-clase"><option value="">Todos los conceptos</option></select>
       <input id="caja-desde" type="date" title="Desde"><input id="caja-hasta" type="date" title="Hasta">
       <button type="button" class="mini-btn" id="caja-csv">⬇️ Excel (CSV)</button>
@@ -800,7 +824,11 @@
   }
 
   // En la colección "cartera" conviven las fichas de estudiantes, los movimientos manuales (otros ingresos y egresos) y sus soportes
-  const esFichaEstudiante = c => !!c.codigo && c.tipo !== "egreso" && c.tipo !== "ingreso" && !c.egreso;
+  const TIPOS_MANUALES = ["egreso", "ingreso", "prestamo", "devolucion"];
+  const esFichaEstudiante = c => !!c.codigo && !TIPOS_MANUALES.includes(c.tipo) && !c.egreso;
+  // dinero que entra a la caja (ingresos y devoluciones de CORPOSEPI) o que sale (egresos y préstamos)
+  const entra = x => x.tipo === "ingreso" || x.tipo === "devolucion";
+  const esPrestamo = x => x.tipo === "prestamo" || x.tipo === "devolucion";
   // ---------- 📒 CAJA: libro de ingresos y egresos ----------
   let caja = { manuales: [], estudiantes: [] };
   // cuentas de las que se puede pagar: caja general + cada concepto de ingreso
@@ -810,15 +838,25 @@
   // saldo de cada cuenta: lo que entró menos lo que se pagó desde ella
   function saldosCuentas(lst) {
     const g = {};
-    const s = k => (g[k] = g[k] || { ing: 0, deb: 0, n: 0 });
-    lst.filter(x => !x.anulado).forEach(x => { if (x.tipo === "ingreso") s(x.clase).ing += x.valor; else { const c = s(x.fuente || CUENTA_GENERAL); c.deb += x.valor; c.n++; } });
+    const s = k => (g[k] = g[k] || { ing: 0, deb: 0, n: 0, pres: 0 });
+    lst.filter(x => !x.anulado).forEach(x => {
+      if (x.tipo === "ingreso") s(x.clase).ing += x.valor;
+      else if (x.tipo === "prestamo") s(x.fuente || CUENTA_GENERAL).pres += x.valor;
+      else if (x.tipo === "devolucion") s(x.fuente || CUENTA_GENERAL).pres -= x.valor;
+      else { const c = s(x.fuente || CUENTA_GENERAL); c.deb += x.valor; c.n++; } });
     return g;
+  }
+  // totales del préstamo a CORPOSEPI
+  function totalesPrestamo(lst) {
+    const v = lst.filter(x => !x.anulado);
+    const pres = v.filter(x => x.tipo === "prestamo").reduce((a, x) => a + x.valor, 0), dev = v.filter(x => x.tipo === "devolucion").reduce((a, x) => a + x.valor, 0);
+    return { pres, dev, pend: pres - dev };
   }
   function disponible(cuenta) {
     const mv = movimientos(), g = saldosCuentas(mv);
     if (!cuenta) return null;
-    if (cuenta === CUENTA_GENERAL) return mv.reduce((a, x) => a + (x.anulado ? 0 : x.tipo === "ingreso" ? x.valor : -x.valor), 0);
-    const c = g[cuenta] || { ing: 0, deb: 0 }; return c.ing - c.deb;
+    if (cuenta === CUENTA_GENERAL) return mv.reduce((a, x) => a + (x.anulado ? 0 : entra(x) ? x.valor : -x.valor), 0);
+    const c = g[cuenta] || { ing: 0, deb: 0, pres: 0 }; return c.ing - c.deb - c.pres;
   }
   $$(".sel-fuente").forEach(s => s.addEventListener("change", () => {
     const d = disponible(s.value), out = s.form.querySelector(".disp-fuente");
@@ -828,7 +866,7 @@
   $("#fcc").addEventListener("input", () => { const f = $("#fcc"); f.valor.value = Math.max(0, (Number(f.bruto.value) || 0) - (Number(f.retencion.value) || 0)) || ""; });
   $("#b-caja").onclick = async () => {
     $("#m-caja").hidden = false;
-    $("#feg").fecha.value = $("#fin").fecha.value = $("#fcc").fecha.value = GRS.hoyISO();
+    $("#feg").fecha.value = $("#fin").fecha.value = $("#fcc").fecha.value = $("#fpr").fecha.value = GRS.hoyISO();
     $$(".sel-fuente").forEach(s => { const v = s.value; s.innerHTML = '<option value="">Seleccione…</option>' + CUENTAS.map(c => `<option>${esc(c)}</option>`).join(""); s.value = v; });
     $("#caja-estudiantes").innerHTML = lista.filter(i => i.estado !== "anulado").map(i => `<option value="${esc(nombreEst(i))} — ${esc(i.grado)}">`).join("");
     $("#t-caja").innerHTML = "<tbody><tr><td>Cargando…</td></tr></tbody>";
@@ -837,7 +875,7 @@
   };
   async function cargarCaja() {
     const todo = await Store.todos("cartera");
-    caja.manuales = todo.filter(c => c.tipo === "egreso" || c.tipo === "ingreso");
+    caja.manuales = todo.filter(c => TIPOS_MANUALES.includes(c.tipo));
     caja.estudiantes = todo.filter(c => esFichaEstudiante(c) && !c.anulado);
   }
   // Separa el pago de la factura de matrícula en sus partes (si está pagada completa)
@@ -866,7 +904,12 @@
           detalle: `Pensión ${mes} — ${c.estudiante} (${c.grado})`, doc: "Recibo " + x.recibo, valor: Number(x.valor) || 0, orden: x.fecha || "" }); });
     });
     // otros ingresos y egresos registrados a mano
-    caja.manuales.forEach(e => mv.push({ fecha: e.fecha, tipo: e.tipo, clase: e.categoria || (e.tipo === "ingreso" ? "Otros ingresos" : "Otros"), numero: e.numero, id: e.id, anulado: !!e.anulado,
+    caja.manuales.filter(esPrestamo).forEach(e => mv.push({ fecha: e.fecha, tipo: e.tipo, numero: e.numero, id: e.id, anulado: !!e.anulado,
+      clase: e.tipo === "prestamo" ? "Préstamo a CORPOSEPI" : "Devolución de CORPOSEPI", fuente: e.fuente || CUENTA_GENERAL,
+      detalle: (e.tipo === "prestamo" ? "Préstamo a CORPOSEPI (sin interés)" : "CORPOSEPI devuelve al Gimnasio") + (e.concepto ? " — " + e.concepto : ""),
+      doc: [e.documento && "Ref. " + e.documento, e.medio, (e.tipo === "prestamo" ? "Sale de: " : "Vuelve a: ") + (e.fuente || CUENTA_GENERAL)].filter(Boolean).join(" · "),
+      valor: Number(e.valor) || 0, soporte: !!e.tieneSoporte, notas: [e.notas, e.anulado && e.motivoAnulacion && "Anulado: " + e.motivoAnulacion].filter(Boolean).join(" · "), orden: e.creado || "" }));
+    caja.manuales.filter(e => !esPrestamo(e)).forEach(e => mv.push({ fecha: e.fecha, tipo: e.tipo, clase: e.categoria || (e.tipo === "ingreso" ? "Otros ingresos" : "Otros"), numero: e.numero, id: e.id, anulado: !!e.anulado,
       fuente: e.tipo === "egreso" ? (e.fuente || CUENTA_GENERAL) : "", cc: e.docTipo === "Cuenta de cobro",
       detalle: (e.docTipo === "Cuenta de cobro" ? "Cuenta de cobro: " : "") + e.concepto + (e.periodo ? " (" + e.periodo + ")" : "") +
         (e.tipo === "egreso" ? (e.beneficiario ? " — " + e.beneficiario + (e.idBenef ? " · " + e.idBenef : "") : "") : [e.estudiante && " — " + e.estudiante, e.pagador && " · pagó " + e.pagador].filter(Boolean).join("")),
@@ -876,12 +919,12 @@
       valor: Number(e.valor) || 0, soporte: !!e.tieneSoporte, notas: [e.notas, e.anulado && e.motivoAnulacion && "Anulado: " + e.motivoAnulacion].filter(Boolean).join(" · "), orden: e.creado || "" }));
     mv.sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)) || String(x.orden).localeCompare(String(y.orden)));
     let saldo = 0;
-    mv.forEach(x => { if (!x.anulado) saldo += x.tipo === "ingreso" ? x.valor : -x.valor; x.saldo = saldo; });
+    mv.forEach(x => { if (!x.anulado) saldo += entra(x) ? x.valor : -x.valor; x.saldo = saldo; });
     return mv;
   }
   function filtrarCaja(mv, sinClase) {
     const q = $("#caja-q").value.trim().toLowerCase(), t = $("#caja-tipo").value, cl = sinClase ? "" : $("#caja-clase").value, d = $("#caja-desde").value, h = $("#caja-hasta").value;
-    return mv.filter(x => (!t || (t === "cc" ? x.cc : x.tipo === t)) && (!cl || x.clase === cl) && (!d || x.fecha >= d) && (!h || x.fecha <= h) &&
+    return mv.filter(x => (!t || (t === "cc" ? x.cc : t === "pres" ? esPrestamo(x) : x.tipo === t)) && (!cl || x.clase === cl) && (!d || x.fecha >= d) && (!h || x.fecha <= h) &&
       (!q || [x.detalle, x.doc, x.clase, x.numero, x.notas].join(" ").toLowerCase().includes(q)));
   }
   function resumen(lst, tipo) {
@@ -896,37 +939,47 @@
   function pintarCaja() {
     const mv = movimientos();
     // conceptos disponibles para el filtro
-    const sel = $("#caja-clase"), act = sel.value, clases = [...new Set(mv.map(x => (x.tipo === "ingreso" ? "↗ " : "↘ ") + x.clase))].sort();
+    const sel = $("#caja-clase"), act = sel.value, clases = [...new Set(mv.map(x => (entra(x) ? "↗ " : "↘ ") + x.clase))].sort();
     sel.innerHTML = '<option value="">Todos los conceptos</option>' + clases.map(c => `<option value="${esc(c.slice(2))}">${esc(c)}</option>`).join("");
     sel.value = act;
     const base = filtrarCaja(mv, true), f = filtrarCaja(mv);
     const ing = base.filter(x => x.tipo === "ingreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
     const egr = base.filter(x => x.tipo === "egreso" && !x.anulado).reduce((a, x) => a + x.valor, 0);
     const per = $("#caja-desde").value || $("#caja-hasta").value ? " (periodo)" : "";
+    const tp = totalesPrestamo(base), dispo = ing - egr - tp.pend;
     $("#caja-res").innerHTML = `<div class="kpi"><div class="n" style="font-size:20px;color:var(--ok)">${pesos(ing)}</div><div class="l">Ingresos${per}</div></div>
       <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(egr)}</div><div class="l">Egresos${per}</div></div>
-      <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(ing - egr)}</div><div class="l">Saldo${per}</div></div>`;
+      <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(dispo)}</div><div class="l">💵 Disponible en el Gimnasio${per}</div></div>
+      <div class="kpi"><div class="n" style="font-size:20px;color:#b7791f">${pesos(tp.pend)}</div><div class="l">🤝 Por cobrar a CORPOSEPI${per}</div></div>
+      <div class="kpi"><div class="n" style="font-size:20px">${pesos(dispo + tp.pend)}</div><div class="l">📊 Total del Gimnasio${per}</div></div>`;
+    // préstamos a CORPOSEPI (siempre el acumulado, sin filtro de fechas)
+    const tpa = totalesPrestamo(mv);
+    $("#pres-resumen").textContent = tpa.pres ? `pendiente ${pesos(tpa.pend)}` : "sin préstamos";
+    $("#pres-kpis").innerHTML = `<div class="kpi"><div class="n" style="font-size:18px">${pesos(tpa.pres)}</div><div class="l">Total prestado</div></div>
+      <div class="kpi"><div class="n" style="font-size:18px;color:var(--ok)">${pesos(tpa.dev)}</div><div class="l">Total devuelto</div></div>
+      <div class="kpi"><div class="n" style="font-size:18px;color:#b7791f">${pesos(tpa.pend)}</div><div class="l">Pendiente por devolver</div></div>`;
     $("#caja-ing").innerHTML = resumen(base, "ingreso"); $("#caja-egr").innerHTML = resumen(base, "egreso");
     // saldo por cuenta
     const g = saldosCuentas(base), ctas = CUENTAS.filter(c => g[c]).concat(Object.keys(g).filter(c => !CUENTAS.includes(c)));
-    const tI = ctas.reduce((a, c) => a + g[c].ing, 0), tD = ctas.reduce((a, c) => a + g[c].deb, 0);
+    const tI = ctas.reduce((a, c) => a + g[c].ing, 0), tD = ctas.reduce((a, c) => a + g[c].deb, 0), tP = ctas.reduce((a, c) => a + g[c].pres, 0);
     $("#caja-ctas").innerHTML = !ctas.length ? `<tbody><tr><td style="color:var(--gris)">Sin movimientos en el periodo.</td></tr></tbody>` :
-      `<thead><tr><th>Cuenta</th><th style="text-align:right">Entró</th><th style="text-align:right">Pagos hechos desde ella</th><th style="text-align:right">Disponible</th></tr></thead><tbody>` +
-      ctas.map(c => { const x = g[c], d = x.ing - x.deb, gen = c === CUENTA_GENERAL;
-        return `<tr><td>${esc(c)}${gen ? ' <small style="color:var(--gris)">(pagos sin cuenta específica; salen del total)</small>' : ""}</td>
+      `<thead><tr><th>Cuenta</th><th style="text-align:right">Entró</th><th style="text-align:right">Pagos hechos desde ella</th><th style="text-align:right">Prestado a CORPOSEPI (pendiente)</th><th style="text-align:right">Disponible</th></tr></thead><tbody>` +
+      ctas.map(c => { const x = g[c], d = x.ing - x.deb - x.pres, gen = c === CUENTA_GENERAL;
+        return `<tr><td>${esc(c)}${gen ? ' <small style="color:var(--gris)">(sin cuenta específica; sale del total)</small>' : ""}</td>
           <td style="text-align:right;color:var(--ok)">${gen ? "—" : pesos(x.ing)}</td>
           <td style="text-align:right;color:var(--rojo)">${x.deb ? pesos(x.deb) + ` <small style="color:var(--gris)">(${x.n})</small>` : "—"}</td>
+          <td style="text-align:right;color:#b7791f">${x.pres ? pesos(x.pres) : "—"}</td>
           <td style="text-align:right;font-weight:800;color:${gen ? "var(--gris)" : d < 0 ? "var(--rojo)" : "var(--azul)"}">${gen ? "—" : pesos(d)}</td></tr>`; }).join("") +
-      `<tr style="font-weight:800"><td>Total</td><td style="text-align:right">${pesos(tI)}</td><td style="text-align:right">${pesos(tD)}</td><td style="text-align:right;color:var(--azul)">${pesos(tI - tD)}</td></tr></tbody>`;
+      `<tr style="font-weight:800"><td>Total</td><td style="text-align:right">${pesos(tI)}</td><td style="text-align:right">${pesos(tD)}</td><td style="text-align:right;color:#b7791f">${pesos(tP)}</td><td style="text-align:right;color:var(--azul)">${pesos(tI - tD - tP)}</td></tr></tbody>`;
     $$("#caja-ing [data-cl], #caja-egr [data-cl]").forEach(tr => tr.onclick = () => { $("#caja-clase").value = tr.dataset.cl; pintarCaja(); $("#t-caja").scrollIntoView({ behavior: "smooth" }); });
     if (!f.length) { $("#t-caja").innerHTML = `<tbody><tr><td style="text-align:center;color:var(--gris);padding:24px">Sin movimientos${mv.length ? " con ese filtro" : ""}.</td></tr></tbody>`; return; }
-    $("#t-caja").innerHTML = `<thead><tr><th>Fecha</th><th>N.°</th><th>Concepto</th><th>Detalle</th><th style="text-align:right">Ingreso</th><th style="text-align:right">Egreso</th><th style="text-align:right">Saldo</th><th></th></tr></thead><tbody>` +
+    $("#t-caja").innerHTML = `<thead><tr><th>Fecha</th><th>N.°</th><th>Concepto</th><th>Detalle</th><th style="text-align:right">Entra a caja</th><th style="text-align:right">Sale de caja</th><th style="text-align:right">Saldo en caja</th><th></th></tr></thead><tbody>` +
       f.map(x => `<tr style="${x.anulado ? "opacity:.45;text-decoration:line-through" : ""}">
         <td style="white-space:nowrap">${fecha(x.fecha)}</td><td class="mono">${esc(x.numero || "")}</td>
-        <td><span class="pill ${x.tipo === "ingreso" ? "st-ok" : "st-venc"}">${esc(x.clase)}</span></td>
+        <td><span class="pill ${esPrestamo(x) ? "" : x.tipo === "ingreso" ? "st-ok" : "st-venc"}" ${esPrestamo(x) ? 'style="background:#fdf3dc;color:#8a5a00"' : ""}>${esc(x.clase)}</span></td>
         <td>${esc(x.detalle)}${x.doc ? `<br><small style="color:var(--gris)">${esc(x.doc)}</small>` : ""}${x.notas ? `<br><small style="color:var(--gris)">${esc(x.notas)}</small>` : ""}${x.anulado ? '<br><small style="color:var(--rojo)">ANULADO</small>' : ""}</td>
-        <td style="text-align:right;color:var(--ok);white-space:nowrap">${x.tipo === "ingreso" ? pesos(x.valor) : ""}</td>
-        <td style="text-align:right;color:var(--rojo);white-space:nowrap">${x.tipo === "egreso" ? pesos(x.valor) : ""}</td>
+        <td style="text-align:right;color:var(--ok);white-space:nowrap">${entra(x) ? pesos(x.valor) : ""}</td>
+        <td style="text-align:right;color:var(--rojo);white-space:nowrap">${!entra(x) ? pesos(x.valor) : ""}</td>
         <td style="text-align:right;font-weight:800;white-space:nowrap">${pesos(x.saldo)}</td>
         <td style="white-space:nowrap">${x.soporte ? `<button type="button" class="mini-btn" data-sop="${esc(x.id)}">📎 Soporte</button>` : ""}
           ${x.id && !x.anulado ? `<button type="button" class="mini-btn" data-anu="${esc(x.id)}" title="Anular">✕</button>` : ""}</td></tr>`).join("") + "</tbody>";
@@ -936,7 +989,7 @@
     });
     $$("#t-caja [data-anu]").forEach(b => b.onclick = async () => {
       const e = caja.manuales.find(x => x.id === b.dataset.anu); if (!e) return;
-      const mo = prompt(`¿Anular el ${e.tipo} ${e.numero} (${pesos(e.valor)})? Queda en el libro tachado.\n\nMotivo:`); if (!mo) return;
+      const mo = prompt(`¿Anular ${({ prestamo: "el préstamo", devolucion: "la devolución" })[e.tipo] || "el " + e.tipo} ${e.numero} (${pesos(e.valor)})? Queda en el libro tachado.\n\nMotivo:`); if (!mo) return;
       try { await Store.campos("cartera", e.id, { anulado: true, motivoAnulacion: mo, anuladoPor: Store.usuario(), anuladoEl: new Date().toISOString() });
         await cargarCaja(); pintarCaja(); toast("Anulado"); } catch (er) { toast("No se pudo anular: " + er.message); }
     });
@@ -944,7 +997,7 @@
   ["#caja-q", "#caja-tipo", "#caja-clase", "#caja-desde", "#caja-hasta"].forEach(sel => $(sel).addEventListener("input", pintarCaja));
   // registra un movimiento manual (ingreso u egreso) con su soporte
   async function registrarMovimiento(tipo, f, extra) {
-    const pref = tipo === "ingreso" ? "IN" : "EG";
+    const pref = { ingreso: "IN", egreso: "EG", prestamo: "PR", devolucion: "DV" }[tipo];
     const n = await Store.siguiente(tipo + C.anio), numero = pref + "-" + String(n).padStart(4, "0"), id = tipo + "_" + numero;
     const arch = f.soporte.files[0];
     let sop = null;
@@ -961,28 +1014,48 @@
     b.disabled = true; b.textContent = "Guardando…"; err.hidden = true;
     try {
       const cc = f.id === "fcc";
-      let extra = tipo === "ingreso" ? { pagador: f.pagador.value.trim(), estudiante: f.estudiante.value.trim() } : { beneficiario: f.beneficiario.value.trim(), fuente: f.fuente.value };
+      if (f.id === "fpr") tipo = f.mov.value;
+      let extra = tipo === "ingreso" ? { pagador: f.pagador.value.trim(), estudiante: f.estudiante.value.trim() }
+        : esPrestamo({ tipo }) ? { fuente: f.fuente.value, beneficiario: "CORPOSEPI" } : { beneficiario: f.beneficiario.value.trim(), fuente: f.fuente.value };
+      if (tipo === "devolucion") {
+        const v = Number(f.valor.value) || 0, p = totalesPrestamo(movimientos()).pend;
+        if (v > p && !confirm(`Lo pendiente por devolver es ${pesos(p)} y la devolución es de ${pesos(v)}.\n\n¿Registrarla de todas formas?`)) throw new Error("No se registró: la devolución supera lo pendiente.");
+      }
       if (cc) Object.assign(extra, { docTipo: "Cuenta de cobro", idBenef: f.idBenef.value.trim(), telBenef: f.telBenef.value.trim(), fechaCuenta: f.fechaCuenta.value,
         periodo: f.periodo.value.trim(), bruto: Number(f.bruto.value) || 0, retencion: Number(f.retencion.value) || 0, destino: f.destino.value.trim() });
-      if (tipo === "egreso") {
+      if (tipo === "egreso" || tipo === "prestamo") {
         const v = Number(f.valor.value) || 0, d = disponible(f.fuente.value);
-        if (!v) throw new Error("El valor pagado debe ser mayor que cero.");
-        if (d != null && v > d && !confirm(`En "${f.fuente.value}" hay ${pesos(d)} disponibles y el pago es de ${pesos(v)}.\n\n¿Registrarlo de todas formas? Esa cuenta quedará en negativo.`)) throw new Error("No se registró: el pago supera lo disponible en la cuenta elegida.");
+        if (!v) throw new Error("El valor debe ser mayor que cero.");
+        if (d != null && v > d && !confirm(`En "${f.fuente.value}" hay ${pesos(d)} disponibles y ${tipo === "prestamo" ? "el préstamo" : "el pago"} es de ${pesos(v)}.\n\n¿Registrarlo de todas formas? Esa cuenta quedará en negativo.`)) throw new Error("No se registró: el pago supera lo disponible en la cuenta elegida.");
       }
       const numero = await registrarMovimiento(tipo, f, extra);
       const fe = f.fecha.value; f.reset(); f.fecha.value = fe;
       f.querySelectorAll(".disp-fuente").forEach(x => x.textContent = "");
-      await cargarCaja(); pintarCaja(); toast((cc ? "Cuenta de cobro " : tipo === "ingreso" ? "Ingreso " : "Egreso ") + numero + " registrado ✓");
+      if (f.id === "fpr") actualizarFormPrestamo();
+      await cargarCaja(); pintarCaja();
+      toast(tipo === "devolucion" ? `Devolución ${numero} registrada ✓` : (tipo === "prestamo" ? "Préstamo " : cc ? "Cuenta de cobro " : tipo === "ingreso" ? "Ingreso " : "Egreso ") + numero + " registrado ✓");
     } catch (e) { console.error(e); err.textContent = e.message || "No se pudo registrar."; err.hidden = false; }
     finally { b.disabled = false; b.textContent = txt; }
   }
   $("#feg").onsubmit = ev => enviarMovimiento(ev, "egreso");
   $("#fin").onsubmit = ev => enviarMovimiento(ev, "ingreso");
   $("#fcc").onsubmit = ev => enviarMovimiento(ev, "egreso");
+  $("#fpr").onsubmit = ev => enviarMovimiento(ev, "prestamo");
+  // el formulario de préstamo cambia de textos según sea préstamo o devolución
+  function actualizarFormPrestamo() {
+    const f = $("#fpr"), dev = f.mov.value === "devolucion";
+    $("#pr-lbl-cta").textContent = dev ? "Vuelve a (cuenta del Gimnasio) *" : "Sale de (cuenta del Gimnasio) *";
+    $("#b-pr").textContent = dev ? "Registrar devolución" : "Registrar préstamo";
+    if (dev && !f.fuente.value) { // por defecto, a la cuenta del último préstamo
+      const ult = caja.manuales.filter(e => e.tipo === "prestamo" && !e.anulado).sort((a, b) => String(b.creado).localeCompare(String(a.creado)))[0];
+      if (ult) { f.fuente.value = ult.fuente || CUENTA_GENERAL; f.fuente.dispatchEvent(new Event("change")); }
+    }
+  }
+  $("#fpr").mov.addEventListener("change", actualizarFormPrestamo);
   $("#caja-csv").onclick = () => {
     const f = filtrarCaja(movimientos()), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
     const csv = "\ufeff" + ["Fecha", "N.°", "Tipo", "Concepto", "Detalle", "Documento", "Cuenta debitada", "Ingreso", "Egreso", "Saldo", "Estado"].map(q).join(";") + "\n" +
-      f.map(x => [x.fecha, x.numero || "", x.cc ? "cuenta de cobro" : x.tipo, x.clase, x.detalle, x.doc, x.fuente || "", x.tipo === "ingreso" ? x.valor : "", x.tipo === "egreso" ? x.valor : "", x.saldo, x.anulado ? "Anulado" : ""].map(q).join(";")).join("\n");
+      f.map(x => [x.fecha, x.numero || "", x.cc ? "cuenta de cobro" : ({ prestamo: "préstamo a CORPOSEPI", devolucion: "devolución de CORPOSEPI" })[x.tipo] || x.tipo, x.clase, x.detalle, x.doc, x.fuente || "", entra(x) ? x.valor : "", !entra(x) ? x.valor : "", x.saldo, x.anulado ? "Anulado" : ""].map(q).join(";")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = `caja-${C.anio}-${GRS.hoyISO()}.csv`; a.click();
   };
