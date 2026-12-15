@@ -301,8 +301,12 @@
     </details>
     <details class="card" id="d-pres" style="box-shadow:none;border:1.5px solid var(--azul);margin-bottom:14px">
       <summary style="cursor:pointer;font-weight:800;color:var(--azul)">🤝 Préstamos a CORPOSEPI (sin interés) — <span id="pres-resumen"></span></summary>
-      <p class="ayuda" style="margin-top:10px">El dinero prestado <b>sale de la caja del Gimnasio</b> (baja el disponible de la cuenta que elija), pero <b>no es un gasto</b>: queda como dinero por cobrar. Cada devolución vuelve a la cuenta que elija y baja lo pendiente. No se cuentan como egresos ni como ingresos del colegio.</p>
+      <p class="ayuda" style="margin-top:10px">Lo pendiente nunca puede superar el <b>cupo máximo</b>. El dinero prestado <b>sale de la caja del Gimnasio</b> (baja el disponible de la cuenta que elija), pero <b>no es un gasto</b>: queda como dinero por cobrar. Cada devolución vuelve a la cuenta que elija y baja lo pendiente. No se cuentan como egresos ni como ingresos del colegio.</p>
       <div id="pres-kpis" class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+        <small id="pres-cupo-info" style="color:var(--gris)"></small>
+        <button type="button" class="mini-btn" id="b-cupo">✏️ Cambiar cupo máximo</button>
+      </div>
       <form id="fpr" style="margin-top:12px">
         <input type="hidden" name="categoria" value="">
         <div class="grid">
@@ -830,7 +834,10 @@
   const entra = x => x.tipo === "ingreso" || x.tipo === "devolucion";
   const esPrestamo = x => x.tipo === "prestamo" || x.tipo === "devolucion";
   // ---------- 📒 CAJA: libro de ingresos y egresos ----------
-  let caja = { manuales: [], estudiantes: [] };
+  let caja = { manuales: [], estudiantes: [], cupo: null };
+  // cupo máximo que el Gimnasio puede tener prestado a CORPOSEPI al mismo tiempo (lo pendiente no puede superarlo)
+  const CUPO_PRESTAMO_BASE = 8500000;
+  const cupoPrestamo = () => caja.cupo && caja.cupo.valor != null ? Number(caja.cupo.valor) : CUPO_PRESTAMO_BASE;
   // cuentas de las que se puede pagar: caja general + cada concepto de ingreso
   const CUENTA_GENERAL = "Caja general";
   const CUENTAS = [CUENTA_GENERAL, "Formularios de inscripción", "Matrículas", "Otros costos educativos", "Pensiones", "Certificados y constancias", "Extracurriculares",
@@ -876,6 +883,7 @@
   async function cargarCaja() {
     const todo = await Store.todos("cartera");
     caja.manuales = todo.filter(c => TIPOS_MANUALES.includes(c.tipo));
+    caja.cupo = todo.find(c => c.id === "prestamo_cupo" || c.tipo === "cupo_prestamo") || null;
     caja.estudiantes = todo.filter(c => esFichaEstudiante(c) && !c.anulado);
   }
   // Separa el pago de la factura de matrícula en sus partes (si está pagada completa)
@@ -955,9 +963,15 @@
     // préstamos a CORPOSEPI (siempre el acumulado, sin filtro de fechas)
     const tpa = totalesPrestamo(mv);
     $("#pres-resumen").textContent = tpa.pres ? `pendiente ${pesos(tpa.pend)}` : "sin préstamos";
-    $("#pres-kpis").innerHTML = `<div class="kpi"><div class="n" style="font-size:18px">${pesos(tpa.pres)}</div><div class="l">Total prestado</div></div>
+    const cupo = cupoPrestamo(), libre = cupo - tpa.pend;
+    $("#pres-kpis").innerHTML = `<div class="kpi"><div class="n" style="font-size:18px">${pesos(cupo)}</div><div class="l">Cupo máximo de préstamo</div></div>
+      <div class="kpi"><div class="n" style="font-size:18px">${pesos(tpa.pres)}</div><div class="l">Total prestado</div></div>
       <div class="kpi"><div class="n" style="font-size:18px;color:var(--ok)">${pesos(tpa.dev)}</div><div class="l">Total devuelto</div></div>
-      <div class="kpi"><div class="n" style="font-size:18px;color:#b7791f">${pesos(tpa.pend)}</div><div class="l">Pendiente por devolver</div></div>`;
+      <div class="kpi"><div class="n" style="font-size:18px;color:#b7791f">${pesos(tpa.pend)}</div><div class="l">Pendiente por devolver</div></div>
+      <div class="kpi"><div class="n" style="font-size:18px;color:${libre > 0 ? "var(--azul)" : "var(--rojo)"}">${pesos(Math.max(0, libre))}</div><div class="l">Aún se puede prestar</div></div>`;
+    const c = caja.cupo;
+    $("#pres-cupo-info").textContent = "El cupo es lo que el Gimnasio puede tener prestado al tiempo; cada devolución lo vuelve a liberar. " +
+      (c && c.actualizado ? `Último cambio: ${fecha(c.actualizado.slice(0, 10))}${c.motivo ? " — " + c.motivo : ""}.` : "Cupo inicial: $ 8.500.000 (lo no comprometido en pagos).");
     $("#caja-ing").innerHTML = resumen(base, "ingreso"); $("#caja-egr").innerHTML = resumen(base, "egreso");
     // saldo por cuenta
     const g = saldosCuentas(base), ctas = CUENTAS.filter(c => g[c]).concat(Object.keys(g).filter(c => !CUENTAS.includes(c)));
@@ -1017,6 +1031,11 @@
       if (f.id === "fpr") tipo = f.mov.value;
       let extra = tipo === "ingreso" ? { pagador: f.pagador.value.trim(), estudiante: f.estudiante.value.trim() }
         : esPrestamo({ tipo }) ? { fuente: f.fuente.value, beneficiario: "CORPOSEPI" } : { beneficiario: f.beneficiario.value.trim(), fuente: f.fuente.value };
+      if (tipo === "prestamo") {
+        const v = Number(f.valor.value) || 0, libre = cupoPrestamo() - totalesPrestamo(movimientos()).pend;
+        if (v > libre) throw new Error(`No se puede: el cupo máximo es ${pesos(cupoPrestamo())} y hoy solo se pueden prestar ${pesos(Math.max(0, libre))}. ` +
+          `Si llegaron más matrículas, use "✏️ Cambiar cupo máximo" o espere a que CORPOSEPI devuelva.`);
+      }
       if (tipo === "devolucion") {
         const v = Number(f.valor.value) || 0, p = totalesPrestamo(movimientos()).pend;
         if (v > p && !confirm(`Lo pendiente por devolver es ${pesos(p)} y la devolución es de ${pesos(v)}.\n\n¿Registrarla de todas formas?`)) throw new Error("No se registró: la devolución supera lo pendiente.");
@@ -1052,6 +1071,19 @@
     }
   }
   $("#fpr").mov.addEventListener("change", actualizarFormPrestamo);
+  // cambiar el cupo máximo (por ejemplo, cuando llegan más matrículas nuevas)
+  $("#b-cupo").onclick = async () => {
+    const act = cupoPrestamo(), r = prompt(`Cupo máximo de préstamo a CORPOSEPI (hoy ${pesos(act)}).\n\nEscriba el nuevo valor, solo números:`, String(act));
+    if (r == null) return;
+    const v = Number(String(r).replace(/[^\d]/g, ""));
+    if (!v) return toast("Valor no válido");
+    const mo = prompt("Motivo del cambio (ej.: llegaron 5 matrículas nuevas):", "") || "";
+    const hist = ((caja.cupo && caja.cupo.historial) || []).concat([{ de: act, a: v, motivo: mo, por: Store.usuario(), el: new Date().toISOString() }]);
+    try {
+      await Store.poner("cartera", "prestamo_cupo", { id: "prestamo_cupo", tipo: "cupo_prestamo", anio: C.anio, valor: v, motivo: mo, actualizado: new Date().toISOString(), por: Store.usuario(), historial: hist });
+      await cargarCaja(); pintarCaja(); toast("Cupo actualizado a " + pesos(v));
+    } catch (e) { toast("No se pudo guardar: " + e.message); }
+  };
   $("#caja-csv").onclick = () => {
     const f = filtrarCaja(movimientos()), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
     const csv = "\ufeff" + ["Fecha", "N.°", "Tipo", "Concepto", "Detalle", "Documento", "Cuenta debitada", "Ingreso", "Egreso", "Saldo", "Estado"].map(q).join(";") + "\n" +
