@@ -171,9 +171,9 @@
   const nombres = lista => yLista(lista.map(p => `${B(p.nombre)} (${esc(rolTexto(p))})`));
   const tituloGrado = g => GRS.PREESCOLAR.includes(g) ? "PARA GRADO " + g.toUpperCase() : "PARA GRADOS DE PRIMARIA — GRADO " + g.toUpperCase();
 
-  function contrato(i, m, cfg) {
+  function contrato(i, m, cfg, a) {
     m = m || {};
-    const g = legal(cfg), mt = cfg.matricula, k = calcFactura(i, cfg), meses = GRS.MESES.length;
+    const g = legal(cfg), mt = cfg.matricula, k = calcFactura(i, cfg, a), meses = GRS.MESES.length;
     const dia = Number(mt.diaPension) || 5, mora = Number(g.moraPct) || 10;
     const otros = GRS.cobrosPara(i.grado, cfg), vOtros = otros.reduce((s, o) => s + (Number(o.valor) || 0), 0);
     const ps = partes(i, m);

@@ -182,7 +182,7 @@
       <div id="r-err" class="aviso aviso-r" hidden></div>
       <div class="acciones"><span></span><button class="btn btn-p" id="r-guardar">Guardar mi firma ✓</button></div>`);
     const vista = () => { borr.firmas = Object.assign({}, firmas);
-      $("#r-contrato").innerHTML = DOCS.contrato(i, borr, cfg); $("#r-carta").innerHTML = DOCS.carta(i, borr, cfg); $("#r-pagare").innerHTML = DOCS.pagare(i, borr, cfg); };
+      $("#r-contrato").innerHTML = DOCS.contrato(i, borr, cfg, a); $("#r-carta").innerHTML = DOCS.carta(i, borr, cfg); $("#r-pagare").innerHTML = DOCS.pagare(i, borr, cfg); };
     vista();
     armarPad($(".firma-pad"), f, firmas, vista);
     $("#r-guardar").onclick = async () => {
@@ -408,7 +408,7 @@
       borrador.custodia = cu ? cu.value : ""; borrador.custodiaOtro = $("#m-cust-otro").value.trim();
       borrador.autorizaImagen = im ? im.value : "";
       $("#caja-cust-otro").hidden = borrador.custodia !== "Otro";
-      $("#v-contrato").innerHTML = DOCS.contrato(i, borrador, cfg);
+      $("#v-contrato").innerHTML = DOCS.contrato(i, borrador, cfg, a);
       $("#v-carta").innerHTML = DOCS.carta(i, borrador, cfg);
       $("#v-pagare").innerHTML = DOCS.pagare(i, borrador, cfg);
     };
@@ -515,7 +515,7 @@ ${linkFirma(k)}`;
   }
   function enlazarImp() {
     $$("[data-imp]").forEach(b => b.onclick = () => imprimir(
-      b.dataset.imp === "folio" ? DOCS.folio(i, m, a, cfg) : b.dataset.imp === "contrato" ? DOCS.contrato(i, m, cfg) : b.dataset.imp === "carta" ? DOCS.carta(i, m, cfg) : b.dataset.imp === "pagare" ? DOCS.pagare(i, m, cfg) : DOCS.factura(i, cfg, m, a)));
+      b.dataset.imp === "folio" ? DOCS.folio(i, m, a, cfg) : b.dataset.imp === "contrato" ? DOCS.contrato(i, m, cfg, a) : b.dataset.imp === "carta" ? DOCS.carta(i, m, cfg) : b.dataset.imp === "pagare" ? DOCS.pagare(i, m, cfg) : DOCS.factura(i, cfg, m, a)));
   }
   function pintarEnviada() {
     V.innerHTML = cab() + `<div class="card">${etapas(4)}

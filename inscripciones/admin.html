@@ -528,6 +528,30 @@
     return `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(txt)}">📲 ${lbl}</a>`;
   }
 
+  // ✂️ Ajuste de valores para un estudiante (rebaja o exoneración de matrícula, otros costos o pensión)
+  function ajusteHTML(i, k) {
+    const base = calcFactura(i, cfg, Object.assign({}, adms[i.codigo] || {}, { ajuste: null, febreroAparte: true }));
+    const filas = base.items.map(x => ({ key: x.key, desc: x.desc, base: x.base, valor: (k.items.find(y => y.key === x.key) || x).valor }))
+      .concat([{ key: "pension", desc: `Pensión mensual (febrero a noviembre)`, base: k.pensionBase, valor: k.pension }]);
+    return `<details class="pago-box" style="background:#fff;border-color:${k.ajustado ? "#b7791f" : "var(--linea)"};margin-top:10px" ${k.ajustado ? "open" : ""}>
+      <summary style="cursor:pointer"><b>✂️ Ajustar valores para este estudiante</b>${k.ajustado ? ` — <b style="color:#8a5a00">con ajuste: factura ${pesos(k.total)} en vez de ${pesos(k.totalBase)}${k.pension !== k.pensionBase ? ` · pensión ${pesos(k.pension)} en vez de ${pesos(k.pensionBase)}` : ""}</b>` : ""}</summary>
+      <form id="m-ajuste" style="margin-top:8px">
+        <p class="ayuda" style="margin:0 0 6px">Escriba el valor que pagará este estudiante en cada concepto (0 = exonerado). Los demás estudiantes no cambian. La factura, el contrato, la cartera y la caja toman el valor ajustado.</p>
+        <div class="tabla-wrap"><table class="t"><thead><tr><th>Concepto</th><th style="text-align:right">Valor normal</th><th style="text-align:right">Valor para este estudiante</th></tr></thead><tbody>
+          ${filas.map(f => `<tr><td>${esc(f.desc)}</td><td style="text-align:right;color:var(--gris)">${pesos(f.base)}</td>
+            <td style="text-align:right"><input type="number" min="0" step="1" data-aj="${esc(f.key)}" data-base="${f.base}" value="${f.valor}" style="width:130px;text-align:right"></td></tr>`).join("")}
+        </tbody></table></div>
+        <div class="grid" style="margin-top:8px">
+          <div class="c8"><label class="f">Motivo del ajuste (quién lo autorizó y por qué) *</label><input name="motivo" required value="${esc(k.motivoAjuste)}" placeholder="Ej.: Autorizado por rectoría — hermanos en el colegio"></div>
+          <div class="c4"><label class="f">Nuevo total de la factura</label><div id="aj-total" style="padding:9px 0;font-weight:800"></div></div>
+        </div>
+        ${adms[i.codigo] && adms[i.codigo].ajuste && adms[i.codigo].ajuste.por ? `<small style="color:var(--gris)">Último ajuste por ${esc(adms[i.codigo].ajuste.por)} el ${fecha(adms[i.codigo].ajuste.el, true)}</small>` : ""}
+        <div class="acciones" style="margin:8px 0 0;justify-content:flex-start">
+          <button class="btn btn-p">Guardar ajuste</button>
+          ${k.ajustado ? `<button type="button" class="btn btn-s" id="m-ajuste-quitar">Quitar ajuste (volver a valores normales)</button>` : ""}
+        </div>
+      </form></details>`;
+  }
   function cajaMatricula(i) {
     const m = mats[i.codigo], a = adms[i.codigo], k = calcFactura(i, cfg, a), ep = estadoPagoMat(m, a), ef = estadoFolio(m, a);
     const rf = DOCS.responsable(m), ops = DOCS.opcionesResponsable(i);
@@ -540,6 +564,7 @@
       ${ef !== "confirmada" && ep !== "aprobado" ? `<label class="check" style="margin:10px 0 0;background:#fff"><input type="checkbox" id="m-febrero" ${k.febreroAparte ? "checked" : ""}>
         <span><b>Excepción:</b> la pensión de febrero se paga aparte, en febrero (no va en la factura de matrícula). Solo con autorización de rectoría.</span></label>`
         : k.febreroAparte ? `<div class="nota" style="margin-top:6px">⚠️ Excepción autorizada: la pensión de febrero se paga aparte, en febrero.</div>` : ""}
+      ${k.listo ? ajusteHTML(i, k) : ""}
       <div class="acciones" style="margin:10px 0 0;justify-content:flex-start">
         <button type="button" class="btn btn-s" id="m-fact">🧾 Ver factura</button>
         <button type="button" class="btn btn-s" id="m-link">🔗 Copiar link de matrícula</button>
@@ -629,6 +654,33 @@
       if (!confirm(si ? "¿Autorizar que la pensión de febrero se pague aparte, en febrero? Se quitará de la factura de matrícula." : "¿Volver a incluir la pensión de febrero en la factura de matrícula?")) { feb.checked = !si; return; }
       guardarA(i, { febreroAparte: si }).then(() => listo(si ? "Excepción autorizada: febrero aparte" : "Febrero vuelve a la factura")).catch(falla);
     };
+    const fa = $("#m-ajuste");
+    if (fa) {
+      const ins = () => [...fa.querySelectorAll("[data-aj]")];
+      const nuevoTotal = () => ins().reduce((s, x) => s + (x.dataset.aj === "pension" && a && a.febreroAparte ? 0 : Math.max(0, Number(x.value) || 0)), 0);
+      const verTotal = () => { const t = nuevoTotal(), b = calcFactura(i, cfg, Object.assign({}, a || {}, { ajuste: null })).total;
+        $("#aj-total").innerHTML = pesos(t) + (t !== b ? ` <small style="color:#8a5a00">(descuento ${pesos(b - t)})</small>` : ""); };
+      fa.addEventListener("input", verTotal); verTotal();
+      fa.onsubmit = async ev => {
+        ev.preventDefault();
+        const valores = {};
+        ins().forEach(x => { const v = Math.max(0, Math.round(Number(x.value) || 0)); if (v !== Number(x.dataset.base)) valores[x.dataset.aj] = v; });
+        const cambios = Object.keys(valores).length;
+        if (!cambios && !(a && a.ajuste)) return toast("No cambió ningún valor");
+        const ap = estadoPagoMat(m, a) === "aprobado";
+        if (!confirm(`¿Guardar el ajuste de valores para ${nombreEst(i)}?\n\nNuevo total de la factura: ${pesos(nuevoTotal())}` +
+          (ap ? "\n\nEl pago ya está aprobado: se actualizará la cartera con los nuevos valores." : ""))) return;
+        try {
+          await guardarA(i, { ajuste: cambios ? { valores, motivo: fa.motivo.value.trim(), por: usuario, el: new Date().toISOString() } : null });
+          if (ap) await registrarEnCartera(i);
+          listo(cambios ? "Ajuste de valores guardado ✓" : "Ajuste quitado");
+        } catch (e) { falla(e); }
+      };
+    }
+    on("#m-ajuste-quitar", async () => {
+      if (!confirm(`¿Quitar el ajuste y volver a los valores normales para ${nombreEst(i)}?`)) return;
+      try { await guardarA(i, { ajuste: null }); if (estadoPagoMat(m, a) === "aprobado") await registrarEnCartera(i); listo("Ajuste quitado"); } catch (e) { falla(e); }
+    });
     on("#m-desaprobar", () => {
       if (!confirm("¿Revertir la aprobación del pago de matrícula? La familia volverá a ver la factura pendiente.")) return;
       guardarA(i, { pago: null, carteraAplicada: false })
@@ -660,7 +712,7 @@
       } catch (e) { falla(e); }
     };
     $$("#det [data-doc]").forEach(b => b.onclick = async () => verArchivo(await Store.doc("matriculas_docs", i.codigo + "_" + b.dataset.doc)));
-    $$("#det [data-imp]").forEach(b => b.onclick = () => imprimir(b.dataset.imp === "folio" ? DOCS.folio(i, m, a, cfg) : b.dataset.imp === "contrato" ? DOCS.contrato(i, m, cfg) : b.dataset.imp === "carta" ? DOCS.carta(i, m, cfg) : DOCS.pagare(i, m, cfg)));
+    $$("#det [data-imp]").forEach(b => b.onclick = () => imprimir(b.dataset.imp === "folio" ? DOCS.folio(i, m, a, cfg) : b.dataset.imp === "contrato" ? DOCS.contrato(i, m, cfg, a) : b.dataset.imp === "carta" ? DOCS.carta(i, m, cfg) : DOCS.pagare(i, m, cfg)));
     on("#m-corregir", () => {
       const mo = prompt("¿Qué debe corregir la familia? (lo verá al entrar)"); if (!mo) return;
       guardarA(i, { correccion: { motivo: mo, enviada: m.enviada, por: usuario } }).then(() => listo("Corrección solicitada — avísele por WhatsApp")).catch(falla);

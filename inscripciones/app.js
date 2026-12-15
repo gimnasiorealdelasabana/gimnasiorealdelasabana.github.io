@@ -402,15 +402,24 @@
   }
   // Factura de matrícula: matrícula + otros cobros + pensión de febrero.
   // Excepción autorizada por rectoría (a.febreroAparte): la pensión de febrero se paga aparte.
+  // Ajuste por estudiante (a.ajuste.valores): el colegio puede rebajar o exonerar valores a un estudiante.
+  // Claves: "matricula", "pension" (mensual, incluida la de febrero) y "otro:<nombre del cobro>".
   function calcFactura(i, cfg, a) {
     const mt = cfg.matricula, v = mt.valores[i.grado] || { matricula: 0, pension: 0 };
-    const matricula = Number(v.matricula) || 0, pension = Number(v.pension) || 0;
+    const aj = (a && a.ajuste && a.ajuste.valores) || {};
+    const val = (key, base) => aj[key] != null && aj[key] !== "" && !isNaN(Number(aj[key])) ? Math.max(0, Number(aj[key])) : base;
+    const matriculaBase = Number(v.matricula) || 0, pensionBase = Number(v.pension) || 0;
+    const matricula = val("matricula", matriculaBase), pension = val("pension", pensionBase);
     const febreroAparte = !!(a && a.febreroAparte);
-    const items = [{ desc: "Matrícula " + C.anio, det: "Grado " + i.grado + " · " + nivelDe(i.grado), valor: matricula }];
-    cobrosPara(i.grado, cfg).forEach(o => items.push({ desc: o.nombre, det: o.periodicidad || "", valor: Number(o.valor) || 0 }));
-    if (pension && !febreroAparte) items.push({ desc: "Pensión de febrero " + C.anio, det: "Se paga junto con la matrícula", valor: pension });
-    const total = items.reduce((s, x) => s + x.valor, 0);
-    return { items, matricula, pension, total, febreroAparte, listo: matricula > 0, fechaLimite: mt.fechaLimite, diaPension: Number(mt.diaPension) || 0 };
+    const nota = (det, valor, base) => valor === base ? det : [det, valor === 0 ? "Exonerado por el colegio" : "Valor con ajuste autorizado por el colegio (valor normal " + pesos(base) + ")"].filter(Boolean).join(" · ");
+    const items = [{ key: "matricula", desc: "Matrícula " + C.anio, det: nota("Grado " + i.grado + " · " + nivelDe(i.grado), matricula, matriculaBase), valor: matricula, base: matriculaBase }];
+    cobrosPara(i.grado, cfg).forEach(o => { const b = Number(o.valor) || 0, x = val("otro:" + o.nombre, b);
+      items.push({ key: "otro:" + o.nombre, desc: o.nombre, det: nota(o.periodicidad || "", x, b), valor: x, base: b }); });
+    if (pensionBase && !febreroAparte) items.push({ key: "pension", desc: "Pensión de febrero " + C.anio, det: nota("Se paga junto con la matrícula", pension, pensionBase), valor: pension, base: pensionBase });
+    const total = items.reduce((s, x) => s + x.valor, 0), totalBase = items.reduce((s, x) => s + x.base, 0);
+    const ajustado = items.some(x => x.valor !== x.base) || pension !== pensionBase;
+    return { items, matricula, pension, pensionBase, total, totalBase, descuento: totalBase - total, ajustado, motivoAjuste: ajustado && a.ajuste ? a.ajuste.motivo || "" : "",
+      febreroAparte, listo: matriculaBase > 0, fechaLimite: mt.fechaLimite, diaPension: Number(mt.diaPension) || 0 };
   }
   // Estado del pago de matrícula según lo reportado por la familia (m) y lo decidido por el colegio (a)
   function estadoPagoMat(m, a) {
