@@ -41,6 +41,7 @@
   // Valores iniciales tomados de los contratos educativos 2027 del Gimnasio
   // (Downloads\Gimnasio real de la sabana\contratos y otros).
   const MESES = ["Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre"];
+  const DESC_ANUAL = 0.05;   // descuento por pago anual de pensiones
   const VALORES_BASE = {
     "Prejardín": { matricula: 360000, pension: 360000 },
     "Jardín": { matricula: 358128, pension: 358128 },
@@ -410,16 +411,28 @@
     const val = (key, base) => aj[key] != null && aj[key] !== "" && !isNaN(Number(aj[key])) ? Math.max(0, Number(aj[key])) : base;
     const matriculaBase = Number(v.matricula) || 0, pensionBase = Number(v.pension) || 0;
     const matricula = val("matricula", matriculaBase), pension = val("pension", pensionBase);
-    const febreroAparte = !!(a && a.febreroAparte);
+    // Pago anual de pensiones (a.pagoAnual, solicitado por la familia y activado por el colegio): 5 % de descuento
+    // en los 10 meses. Si se activa antes de pagar la matrícula, los 10 meses van en esta factura.
+    const pagoAnual = !!(a && a.pagoAnual && a.pagoAnual.modo !== "aparte");
+    const pensionAnualMes = Math.round(pension * (1 - DESC_ANUAL));
+    const febreroAparte = !pagoAnual && !!(a && a.febreroAparte);
     const nota = (det, valor, base) => valor === base ? det : [det, valor === 0 ? "Exonerado por el colegio" : "Valor con ajuste autorizado por el colegio (valor normal " + pesos(base) + ")"].filter(Boolean).join(" · ");
     const items = [{ key: "matricula", desc: "Matrícula " + C.anio, det: nota("Grado " + i.grado + " · " + nivelDe(i.grado), matricula, matriculaBase), valor: matricula, base: matriculaBase }];
     cobrosPara(i.grado, cfg).forEach(o => { const b = Number(o.valor) || 0, x = val("otro:" + o.nombre, b);
       items.push({ key: "otro:" + o.nombre, desc: o.nombre, det: nota(o.periodicidad || "", x, b), valor: x, base: b }); });
-    if (pensionBase && !febreroAparte) items.push({ key: "pension", desc: "Pensión de febrero " + C.anio, det: nota("Se paga junto con la matrícula", pension, pensionBase), valor: pension, base: pensionBase });
-    const total = items.reduce((s, x) => s + x.valor, 0), totalBase = items.reduce((s, x) => s + x.base, 0);
-    const ajustado = items.some(x => x.valor !== x.base) || pension !== pensionBase;
+    if (pensionBase && pagoAnual) {
+      const resto = MESES.length - 1, notaAj = pension !== pensionBase ? " · pensión con ajuste autorizado" : "";
+      items.push({ key: "pension", anual: true, desc: "Pensión de febrero " + C.anio, det: `Pago anual de pensiones — descuento del ${DESC_ANUAL * 100} % (valor normal ${pesos(pension)})` + notaAj, valor: pensionAnualMes, base: pension });
+      items.push({ key: "pensionAnual", anual: true, desc: `Pensiones de ${MESES[1].toLowerCase()} a ${MESES[resto].toLowerCase()} ${C.anio} (${resto} meses)`,
+        det: `Pago anual — ${resto} × ${pesos(pensionAnualMes)} con descuento del ${DESC_ANUAL * 100} %`, valor: pensionAnualMes * resto, base: pension * resto });
+    } else if (pensionBase && !febreroAparte) items.push({ key: "pension", desc: "Pensión de febrero " + C.anio, det: nota("Se paga junto con la matrícula", pension, pensionBase), valor: pension, base: pensionBase });
+    const total = items.reduce((s, x) => s + x.valor, 0);
+    // valor sin ajustes ni descuentos (para mostrar "en vez de")
+    const totalBase = items.reduce((s, x) => s + (x.key === "pension" || x.key === "pensionAnual" ? (x.key === "pension" ? pensionBase : pensionBase * (MESES.length - 1)) : x.base), 0);
+    const ajustado = items.some(x => !x.anual && x.valor !== x.base) || pension !== pensionBase;
+    const descuentoAnual = pagoAnual ? (pension - pensionAnualMes) * MESES.length : 0;
     return { items, matricula, pension, pensionBase, total, totalBase, descuento: totalBase - total, ajustado, motivoAjuste: ajustado && a.ajuste ? a.ajuste.motivo || "" : "",
-      febreroAparte, listo: matriculaBase > 0, fechaLimite: mt.fechaLimite, diaPension: Number(mt.diaPension) || 0 };
+      pagoAnual, pensionAnualMes, descuentoAnual, febreroAparte, listo: matriculaBase > 0, fechaLimite: mt.fechaLimite, diaPension: Number(mt.diaPension) || 0 };
   }
   // Estado del pago de matrícula según lo reportado por la familia (m) y lo decidido por el colegio (a)
   function estadoPagoMat(m, a) {
@@ -563,5 +576,5 @@
   }
 
   window.GRS = { C, GRADOS, ESTADOS, Store, esc, pesos, fecha, edad, nombreEst, estadoReal, telWa, hoja, imprimir, hoyISO, valorPara, TIPOS, fotoReducida, fotoSrc,
-    utilesId, pdfComoDato, abrirPdf, GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
+    utilesId, pdfComoDato, abrirPdf, GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, DESC_ANUAL, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
 })();
