@@ -426,12 +426,16 @@
       items.push({ key: "pensionAnual", anual: true, desc: `Pensiones de ${MESES[1].toLowerCase()} a ${MESES[resto].toLowerCase()} ${C.anio} (${resto} meses)`,
         det: `Pago anual — ${resto} × ${pesos(pensionAnualMes)} con descuento del ${DESC_ANUAL * 100} %`, valor: pensionAnualMes * resto, base: pension * resto });
     } else if (pensionBase && !febreroAparte) items.push({ key: "pension", desc: "Pensión de febrero " + C.anio, det: nota("Se paga junto con la matrícula", pension, pensionBase), valor: pension, base: pensionBase });
-    const total = items.reduce((s, x) => s + x.valor, 0);
+    const subtotal = items.reduce((s, x) => s + x.valor, 0);
+    // Anticipo o saldo a favor del año anterior (a.anticipo): se descuenta del total a pagar
+    const anticipo = Math.min(subtotal, Math.max(0, Number(a && a.anticipo && a.anticipo.valor) || 0));
+    const anticipoNota = anticipo && a.anticipo.nota ? a.anticipo.nota : "";
+    const total = subtotal - anticipo;
     // valor sin ajustes ni descuentos (para mostrar "en vez de")
     const totalBase = items.reduce((s, x) => s + (x.key === "pension" || x.key === "pensionAnual" ? (x.key === "pension" ? pensionBase : pensionBase * (MESES.length - 1)) : x.base), 0);
     const ajustado = items.some(x => !x.anual && x.valor !== x.base) || pension !== pensionBase;
     const descuentoAnual = pagoAnual ? (pension - pensionAnualMes) * MESES.length : 0;
-    return { items, matricula, pension, pensionBase, total, totalBase, descuento: totalBase - total, ajustado, motivoAjuste: ajustado && a.ajuste ? a.ajuste.motivo || "" : "",
+    return { items, matricula, pension, pensionBase, subtotal, anticipo, anticipoNota, total, totalBase, descuento: totalBase - subtotal, ajustado, motivoAjuste: ajustado && a.ajuste ? a.ajuste.motivo || "" : "",
       pagoAnual, pensionAnualMes, descuentoAnual, febreroAparte, listo: matriculaBase > 0, fechaLimite: mt.fechaLimite, diaPension: Number(mt.diaPension) || 0 };
   }
   // Estado del pago de matrícula según lo reportado por la familia (m) y lo decidido por el colegio (a)

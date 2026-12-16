@@ -97,8 +97,9 @@
       <h3>DETALLE</h3>
       <table class="fx-items"><tr class="th"><td>Descripción</td><td>Cant.</td><td class="num">Valor unitario</td><td class="num">Total</td></tr>
         ${k.items.map(x => `<tr><td>${esc(x.desc)}${x.det ? `<br><small>${esc(x.det)}</small>` : ""}</td><td>1</td><td class="num">${pesos(x.valor)}</td><td class="num">${pesos(x.valor)}</td></tr>`).join("")}
-        <tr><td colspan="3" class="num">Subtotal</td><td class="num">${pesos(k.total)}</td></tr>
+        <tr><td colspan="3" class="num">Subtotal</td><td class="num">${pesos(k.subtotal)}</td></tr>
         <tr><td colspan="3" class="num">IVA (servicio educativo excluido, Art. 476 E.T.)</td><td class="num">$ 0</td></tr>
+        ${k.anticipo ? `<tr><td colspan="3" class="num">Menos: anticipo / saldo a favor ${C.anio - 1}${k.anticipoNota ? `<br><small>${esc(k.anticipoNota)}</small>` : ""}</td><td class="num">− ${pesos(k.anticipo)}</td></tr>` : ""}
         <tr class="tot"><td colspan="3" class="num">TOTAL A PAGAR</td><td class="num">${pesos(k.total)}</td></tr></table>
       <p class="legal">Son: <b>${esc(enLetras(k.total).toLowerCase())}</b> m/cte.</p>
       <h3>PENSIONES ${C.anio}</h3>

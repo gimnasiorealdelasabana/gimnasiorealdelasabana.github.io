@@ -528,13 +528,31 @@
     return `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(txt)}">📲 ${lbl}</a>`;
   }
 
+  // 💰 Anticipo o saldo a favor del año anterior: se descuenta del total de la factura
+  function anticipoHTML(i, k) {
+    const ant = (adms[i.codigo] || {}).anticipo, ap = C.anio - 1;
+    return `<details class="pago-box" style="background:#fff;border-color:${ant ? "var(--ok)" : "var(--linea)"};margin-top:10px" ${ant ? "open" : ""}>
+      <summary style="cursor:pointer"><b>💰 Anticipo / saldo a favor ${ap}</b>${ant ? ` — <b style="color:var(--ok)">se descuentan ${pesos(k.anticipo)} de la factura</b>` : " — si el estudiante tiene dinero a favor"}</summary>
+      <form id="m-anticipo" style="margin-top:8px">
+        <p class="ayuda" style="margin:0 0 6px">El valor se resta del total de la factura de matrícula ${C.anio} (la familia lo ve como «Menos: anticipo / saldo a favor ${ap}»). Si el anticipo es mayor que la factura, solo se descuenta hasta el total.</p>
+        <div class="grid">
+          <div class="c4"><label class="f">Valor del anticipo *</label><input name="valor" type="number" min="1" step="1" required value="${ant ? esc(ant.valor) : ""}"></div>
+          <div class="c8"><label class="f">Detalle (recibo de ${ap}, concepto) *</label><input name="nota" required value="${ant ? esc(ant.nota || "") : ""}" placeholder="Ej.: Saldo a favor ${ap}, recibo N.° 1234"></div>
+        </div>
+        ${ant && ant.por ? `<small style="color:var(--gris)">Registrado por ${esc(ant.por)} el ${fecha(ant.el, true)}</small>` : ""}
+        <div class="acciones" style="margin:8px 0 0;justify-content:flex-start">
+          <button class="btn btn-p">Guardar anticipo</button>
+          ${ant ? `<button type="button" class="btn btn-s" id="m-anticipo-quitar">Quitar anticipo</button>` : ""}
+        </div>
+      </form></details>`;
+  }
   // ✂️ Ajuste de valores para un estudiante (rebaja o exoneración de matrícula, otros costos o pensión)
   function ajusteHTML(i, k) {
     const base = calcFactura(i, cfg, Object.assign({}, adms[i.codigo] || {}, { ajuste: null, febreroAparte: true, pagoAnual: null }));
     const filas = base.items.map(x => ({ key: x.key, desc: x.desc, base: x.base, valor: (k.items.find(y => y.key === x.key) || x).valor }))
       .concat([{ key: "pension", desc: `Pensión mensual (febrero a noviembre)`, base: k.pensionBase, valor: k.pension }]);
     return `<details class="pago-box" style="background:#fff;border-color:${k.ajustado ? "#b7791f" : "var(--linea)"};margin-top:10px" ${k.ajustado ? "open" : ""}>
-      <summary style="cursor:pointer"><b>✂️ Ajustar valores para este estudiante</b>${k.ajustado ? ` — <b style="color:#8a5a00">con ajuste: factura ${pesos(k.total)} en vez de ${pesos(k.totalBase)}${k.pension !== k.pensionBase ? ` · pensión ${pesos(k.pension)} en vez de ${pesos(k.pensionBase)}` : ""}</b>` : ""}</summary>
+      <summary style="cursor:pointer"><b>✂️ Ajustar valores para este estudiante</b>${k.ajustado ? ` — <b style="color:#8a5a00">con ajuste: factura ${pesos(k.subtotal)} en vez de ${pesos(k.totalBase)}${k.pension !== k.pensionBase ? ` · pensión ${pesos(k.pension)} en vez de ${pesos(k.pensionBase)}` : ""}</b>` : ""}</summary>
       <form id="m-ajuste" style="margin-top:8px">
         <p class="ayuda" style="margin:0 0 6px">Escriba el valor que pagará este estudiante en cada concepto (0 = exonerado). Los demás estudiantes no cambian. La factura, el contrato, la cartera y la caja toman el valor ajustado.</p>
         <div class="tabla-wrap"><table class="t"><thead><tr><th>Concepto</th><th style="text-align:right">Valor normal</th><th style="text-align:right">Valor para este estudiante</th></tr></thead><tbody>
@@ -581,7 +599,7 @@
     const hoy = GRS.hoyISO();
     let h = `<div class="mat-box"><h3>🎓 Matrícula ${C.anio}</h3>`;
     if (!k.listo) h += `<div class="aviso aviso-a" style="margin:6px 0">Falta el valor de matrícula ${C.anio} para ${esc(i.grado)}. Llénelo en ⚙️ Configuración → Matrícula; mientras tanto la familia ve «el colegio está definiendo los valores».</div>`;
-    h += `<div style="font-size:14px">Factura: <b>${esc((m && m.factura && m.factura.numero) || "aún no abierta por la familia")}</b> · Total factura: <b>${pesos(k.total)}</b> (matrícula ${pesos(k.matricula)} + otros cobros${k.febreroAparte ? "" : " + pensión de febrero " + pesos(k.pension)})
+    h += `<div style="font-size:14px">Factura: <b>${esc((m && m.factura && m.factura.numero) || "aún no abierta por la familia")}</b> · Total factura: <b>${pesos(k.total)}</b> (matrícula ${pesos(k.matricula)} + otros cobros${k.febreroAparte ? "" : " + pensión de febrero " + pesos(k.pagoAnual ? k.pensionAnualMes : k.pension)}${k.pagoAnual ? " + 9 meses de pago anual" : ""}${k.anticipo ? ` − anticipo ${pesos(k.anticipo)}` : ""})
       <br>Responsable financiero: ${rf ? `<b>${esc(rf.nombre)}</b> · C.C. ${esc(rf.cc)} · ${esc(rf.tel || "")}` : "<i>aún no definido (la familia lo elige al abrir la factura)</i>"}
       ${rf && ef !== "confirmada" ? ` <button type="button" class="mini-btn" id="m-cambiar-resp">Cambiar</button>` : ""}</div>
       ${k.pagoAnual ? "" : ef !== "confirmada" && ep !== "aprobado" ? `<label class="check" style="margin:10px 0 0;background:#fff"><input type="checkbox" id="m-febrero" ${k.febreroAparte ? "checked" : ""}>
@@ -591,7 +609,7 @@
         <span><b>💳 Pago anual de pensiones (${GRS.DESC_ANUAL * 100} % de descuento)</b> — solo si la familia lo solicita. La factura incluye los ${MESES.length} meses a ${pesos(Math.round(k.pension * (1 - GRS.DESC_ANUAL)))} cada uno
           (en vez de ${pesos(k.pension)}). Descuento: ${pesos((k.pension - Math.round(k.pension * (1 - GRS.DESC_ANUAL))) * MESES.length)}.</span></label>`
         : k.pagoAnual ? `<div class="nota" style="margin-top:6px;background:#eaf6ee">💳 Pago anual de pensiones incluido en la factura (${MESES.length} meses a ${pesos(k.pensionAnualMes)}, descuento ${pesos(k.descuentoAnual)}).</div>` : ""}
-      ${k.listo ? ajusteHTML(i, k) : ""}
+      ${k.listo ? anticipoHTML(i, k) + ajusteHTML(i, k) : ""}
       <div class="acciones" style="margin:10px 0 0;justify-content:flex-start">
         <button type="button" class="btn btn-s" id="m-fact">🧾 Ver factura</button>
         <button type="button" class="btn btn-s" id="m-link">🔗 Copiar link de matrícula</button>
@@ -620,7 +638,7 @@
         <b>💵 Registrar pago de matrícula en efectivo (secretaría)</b>
         <div class="grid" style="margin-top:8px">
           <div class="c3"><label class="f">Recibo No. *</label><input name="recibo" required></div>
-          <div class="c3"><label class="f">Valor recibido *</label><input name="valor" type="number" min="1" required value="${k.total || ""}"></div>
+          <div class="c3"><label class="f">Valor recibido *</label><input name="valor" type="number" min="${k.total ? 1 : 0}" required value="${k.total}"></div>
           <div class="c3"><label class="f">Fecha *</label><input name="fecha" type="date" required value="${hoy}" max="${hoy}"></div>
           <div class="c3"><label class="f">Recibió *</label><input name="recibio" required value="${esc(localStorage.getItem("grs_recibio") || "")}"></div>
           ${rf ? "" : `<div class="c8"><label class="f">Responsable financiero (a su nombre va la factura) *</label><select name="resp" required>${ops.map((o, n) => `<option value="${n}">${esc(o.nombre)} — ${esc(o.rol)}</option>`).join("")}</select></div>
@@ -689,7 +707,7 @@
       const nuevoTotal = () => ins().reduce((s, x) => { const v = Math.max(0, Number(x.value) || 0);
         if (x.dataset.aj !== "pension") return s + v;
         return s + (kk.pagoAnual ? Math.round(v * (1 - GRS.DESC_ANUAL)) * MESES.length : kk.febreroAparte ? 0 : v); }, 0);
-      const verTotal = () => { const t = nuevoTotal(), b = calcFactura(i, cfg, Object.assign({}, a || {}, { ajuste: null })).total;
+      const verTotal = () => { const t = nuevoTotal(), b = calcFactura(i, cfg, Object.assign({}, a || {}, { ajuste: null })).subtotal;
         $("#aj-total").innerHTML = pesos(t) + (t !== b ? ` <small style="color:#8a5a00">(descuento ${pesos(b - t)})</small>` : ""); };
       fa.addEventListener("input", verTotal); verTotal();
       fa.onsubmit = async ev => {
@@ -748,6 +766,26 @@
         await guardarA(i, { pagoAnual: null });
         listo("Pago anual revertido");
       } catch (e) { falla(e); }
+    });
+    // 💰 anticipo / saldo a favor
+    const fan = $("#m-anticipo");
+    if (fan) fan.onsubmit = async ev => {
+      ev.preventDefault();
+      const valor = Math.round(Number(fan.valor.value) || 0), ap = estadoPagoMat(m, a) === "aprobado";
+      if (!valor) return toast("Escriba el valor del anticipo");
+      const k2 = calcFactura(i, cfg, Object.assign({}, a || {}, { anticipo: { valor } }));
+      if (!confirm(`¿Registrar un anticipo de ${pesos(valor)} para ${nombreEst(i)}?\n\nTotal a pagar de la factura: ${pesos(k2.total)}` +
+        (valor > k2.subtotal ? `\n\nEl anticipo es mayor que la factura: solo se descuentan ${pesos(k2.anticipo)}.` : "") +
+        (ap ? "\n\nEl pago ya está aprobado: se actualizará la cartera." : ""))) return;
+      try {
+        await guardarA(i, { anticipo: { valor, nota: fan.nota.value.trim(), por: usuario, el: new Date().toISOString() } });
+        if (ap) await registrarEnCartera(i);
+        listo("Anticipo registrado ✓ — la factura ya muestra el descuento");
+      } catch (e) { falla(e); }
+    };
+    on("#m-anticipo-quitar", async () => {
+      if (!confirm(`¿Quitar el anticipo de ${nombreEst(i)}? La factura vuelve a su valor completo.`)) return;
+      try { await guardarA(i, { anticipo: null }); if (estadoPagoMat(m, a) === "aprobado") await registrarEnCartera(i); listo("Anticipo quitado"); } catch (e) { falla(e); }
     });
     on("#m-ajuste-quitar", async () => {
       if (!confirm(`¿Quitar el ajuste y volver a los valores normales para ${nombreEst(i)}?`)) return;
@@ -823,7 +861,7 @@
       acudiente: i.acuNombre || "", acuCC: String(i.acuCC || "").replace(/\D/g, ""), acuTel: i.acuTel || "",
       responsable: rf.nombre || i.acuNombre || "", responsableCC: rf.cc || String(i.acuCC || "").replace(/\D/g, ""), responsableTel: rf.tel || i.acuTel || "",
       folio: m.folio || "", carnet: a.carnet || "", factura: (m.factura && m.factura.numero) || "",
-      matriculado: !!a.confirmada, items: k.items, totalFactura: k.total, pagadoFactura: pagado,
+      matriculado: !!a.confirmada, items: k.items, totalFactura: k.total, pagadoFactura: pagado, anticipo: k.anticipo || 0, anticipoNota: k.anticipoNota || "",
       pagoFactura: { fecha: a.pago.fecha || "", medio: a.pago.medio || "", recibo: a.pago.recibo || "", ref: a.pago.ref || "" },
       pension: k.pension, meses, creado: (prev && prev.creado) || new Date().toISOString(), actualizado: new Date().toISOString()
     });
@@ -1018,7 +1056,10 @@
   function partesFactura(c) {
     const pagado = Number(c.pagadoFactura) || 0, items = c.items || [], total = Number(c.totalFactura) || items.reduce((a, x) => a + (Number(x.valor) || 0), 0);
     const clase = d => /^Matr[ií]cula/i.test(d) ? "Matrículas" : /^Pensi[oó]n/i.test(d) ? "Pensiones" : "Otros costos educativos";
-    if (items.length && pagado >= total) return items.filter(x => Number(x.valor) > 0).map(x => ({ clase: clase(x.desc || ""), desc: x.desc, valor: Number(x.valor) }));
+    // el anticipo del año anterior no es dinero nuevo: se descuenta primero de la matrícula, luego de otros costos y pensiones
+    let resto = Number(c.anticipo) || 0;
+    if (items.length && pagado >= total) return items.filter(x => Number(x.valor) > 0).map(x => { const q = Math.min(resto, Number(x.valor)); resto -= q;
+      return { clase: clase(x.desc || ""), desc: x.desc + (q ? ` (menos anticipo ${pesos(q)})` : ""), valor: Number(x.valor) - q }; }).filter(x => x.valor > 0);
     return [{ clase: "Matrículas", desc: "Abono a la factura de matrícula", valor: pagado }];
   }
   function movimientos() {
