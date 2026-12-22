@@ -93,7 +93,10 @@
     try {
       const x = await Store.obtener(FA.codigo.value), d = FA.doc.value.replace(/\s|\./g, "");
       if (!x || x.numDoc !== d) return err("No encontramos una inscripción con ese código y documento.");
-      if (GRS.estadoReal(x) !== "guardado") return err("La tienda se habilita cuando el cupo del estudiante está guardado (inscripción pagada).");
+      if (GRS.estadoReal(x) !== "guardado") return err("La tienda de uniformes es solo para estudiantes matriculados. Primero complete la inscripción y la matrícula.");
+      const adm = await Store.doc("matriculas_admin", x.codigo).catch(() => null);
+      if (!(adm && adm.pago && adm.pago.estado === "aprobado"))
+        return err("La tienda de uniformes se habilita cuando el estudiante está matriculado (pago de la matrícula aprobado por el colegio). Si ya pagó, espere la aprobación o comuníquese con la secretaría.");
       i = x; codigo = x.codigo; docNum = d;
       try { localStorage.setItem("grs" + C.anio + "_ultimo", JSON.stringify({ codigo, doc: d })); } catch (e) {}
       try { carro = JSON.parse(localStorage.getItem(CK()) || "[]"); } catch (e) { carro = []; }

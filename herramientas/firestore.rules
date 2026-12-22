@@ -98,6 +98,11 @@ service cloud.firestore {
     function catsProveedor() {
       return get(/databases/$(database)/documents/proveedores/$(request.auth.token.email)).data.categorias;
     }
+    // Solo compran en la tienda los estudiantes matriculados (pago de matrícula aprobado)
+    function matriculado(codigo) {
+      let a = /databases/$(database)/documents/matriculas_admin/$(codigo);
+      return exists(a) && get(a).data.get('pago', {}).get('estado', '') == 'aprobado';
+    }
     match /proveedores/{correo} {
       allow read: if esColegio() || (request.auth != null && request.auth.token.email == correo);
       allow write: if esColegio();
@@ -112,6 +117,7 @@ service cloud.firestore {
       allow create: if request.resource.data.codigo is string
         && id.matches(request.resource.data.codigo + '_P[0-9]+')
         && familiaDe(request.resource.data.codigo, request.resource.data.numDoc)
+        && matriculado(request.resource.data.codigo)
         && request.resource.data.estado == 'nuevo' && request.resource.data.estadoPago == 'revision'
         && request.resource.data.keys().hasOnly(['id', 'codigo', 'numDoc', 'anio', 'estudiante', 'grado', 'tel', 'categoria',
              'items', 'total', 'minAbono', 'abono', 'estadoPago', 'estado', 'creado', 'actualizado']);
