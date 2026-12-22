@@ -88,6 +88,58 @@ service cloud.firestore {
       allow read, write: if esColegio();
     }
 
+    // ================= TIENDA (uniformes y otros) =================
+    // Proveedores: el colegio los crea; cada proveedor lee su propia ficha
+    function esProveedor() {
+      return request.auth != null && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/proveedores/$(request.auth.token.email))
+        && get(/databases/$(database)/documents/proveedores/$(request.auth.token.email)).data.activo != false;
+    }
+    function catsProveedor() {
+      return get(/databases/$(database)/documents/proveedores/$(request.auth.token.email)).data.categorias;
+    }
+    match /proveedores/{correo} {
+      allow read: if esColegio() || (request.auth != null && request.auth.token.email == correo);
+      allow write: if esColegio();
+    }
+
+    // Pedidos: la familia (con código + documento) crea el pedido y reporta pagos;
+    // el colegio aprueba pagos y lo pasa al proveedor; el proveedor pone fecha y estado.
+    match /pedidos/{id} {
+      allow get: if true;
+      allow list: if esColegio()
+        || (esProveedor() && resource.data.visibleProveedor == true && resource.data.categoria in catsProveedor());
+      allow create: if request.resource.data.codigo is string
+        && id.matches(request.resource.data.codigo + '_P[0-9]+')
+        && familiaDe(request.resource.data.codigo, request.resource.data.numDoc)
+        && request.resource.data.estado == 'nuevo' && request.resource.data.estadoPago == 'revision'
+        && request.resource.data.keys().hasOnly(['id', 'codigo', 'numDoc', 'anio', 'estudiante', 'grado', 'tel', 'categoria',
+             'items', 'total', 'minAbono', 'abono', 'estadoPago', 'estado', 'creado', 'actualizado']);
+      allow update: if esColegio()
+        // la familia solo reporta un nuevo pago (comprobante)
+        || (familiaDe(resource.data.codigo, resource.data.numDoc)
+            && !(resource.data.estado in ['cancelado', 'entregado'])
+            && request.resource.data.estadoPago == 'revision'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['abono', 'estadoPago', 'actualizado']))
+        // el proveedor: fecha de entrega, estado y nota; solo entrega si está pagado completo
+        || (esProveedor() && resource.data.visibleProveedor == true && resource.data.categoria in catsProveedor()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fechaEntrega', 'estado', 'notaProveedor', 'proveedorEl', 'entregadoEl', 'entregadoA'])
+            && request.resource.data.estado in ['enviado', 'confeccion', 'listo', 'entregado']
+            && (request.resource.data.estado != 'entregado'
+                || (resource.data.totalVerificado == true && resource.data.pagado >= resource.data.total)));
+      allow delete: if esColegio();
+    }
+    // Comprobantes de pago de los pedidos (máx. ~1 MB)
+    match /pedidos_docs/{id} {
+      allow get: if true;
+      allow list, delete: if esColegio();
+      allow create: if esColegio() || (
+           request.resource.data.codigo is string
+        && id.matches(request.resource.data.codigo + '_P[0-9]+_[A-Za-z0-9]+')
+        && familiaDe(request.resource.data.codigo, request.resource.data.numDoc)
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000);
+    }
+
     // Todo lo demás, cerrado
     match /{document=**} {
       allow read, write: if false;

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proveedores · Gimnasio Real de la Sabana</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f3a8a">
+<link rel="icon" href="logo.jpeg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  table.tt { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.tt th, table.tt td { padding: 7px 6px; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
+  table.tt .num { text-align: right; white-space: nowrap; }
+  .ped { border: 1.5px solid var(--linea); border-radius: 12px; padding: 14px; margin-bottom: 14px; background: #fff; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--azul-suave); color: var(--azul); }
+  .tag-ok { background: var(--ok-suave); color: #0f5b31; } .tag-a { background: var(--alerta-suave); color: #6b4300; } .tag-r { background: var(--rojo-suave); color: var(--rojo-osc); }
+  .filtros { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .filtros button { border: 1.5px solid var(--linea); background: #fff; border-radius: 999px; padding: 7px 14px; font-weight: 700; }
+  .filtros button.on { border-color: var(--azul); color: var(--azul); }
+  .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .resumen div { background: #fff; border-radius: 12px; padding: 12px; border: 1.5px solid var(--linea); }
+  .resumen b { font-size: 22px; display: block; color: var(--azul); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="marca">
+    <img src="logo.jpeg" alt="Escudo Colegio Gimnasio Real de la Sabana">
+    <div><div class="t1">Colegio</div><div class="t2">Gimnasio Real de la Sabana</div><div class="t3">Módulo de proveedores</div></div>
+  </div>
+  <h1 class="hero-tit">Pedidos del proveedor</h1>
+  <p class="hero-sub">Vea los pedidos que le envía el colegio, coloque la fecha de entrega y marque cuando estén listos y entregados.</p>
+</header>
+<main class="wrap">
+  <div id="demo" class="aviso aviso-a" hidden>MODO DE PRUEBA: PIN de prueba 2027.</div>
+  <form id="flogin" class="card" hidden>
+    <h2>Ingresar</h2>
+    <p class="ayuda">Use el correo y la contraseña que le dio el colegio.</p>
+    <div class="grid">
+      <div class="c6"><label class="f" id="l-user">Correo</label><input name="usuario" type="email" autocomplete="username"></div>
+      <div class="c6"><label class="f" id="l-clave">Contraseña</label><input name="clave" type="password" required autocomplete="current-password"></div>
+    </div>
+    <div id="lerr" class="aviso aviso-r" hidden style="margin-top:12px"></div>
+    <div class="acciones"><span></span><button class="btn btn-a">Ingresar</button></div>
+  </form>
+  <div id="vista" hidden></div>
+</main>
+<footer class="pie">Colegio Gimnasio Real de la Sabana · Carrera 6 No. 5-05, Centro · Madrid, Cundinamarca</footer>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+(async function () {
+  const { C, Store, esc, pesos, fecha, PEDIDO_ESTADO } = GRS;
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const V = $("#vista"), FL = $("#flogin");
+  let prov = null, T = null, pedidos = [], filtro = "pendientes";
+  if (window.GRS_DEMO) { $("#demo").hidden = false; FL.usuario.removeAttribute("type"); FL.usuario.value = "proveedor@demo"; $("#l-clave").textContent = "PIN de prueba"; }
+  await Store.init();
+  T = await Store.getTienda();
+
+  FL.onsubmit = async ev => {
+    ev.preventDefault(); $("#lerr").hidden = true;
+    try { await Store.login(FL.usuario.value.trim().toLowerCase(), FL.clave.value); if (window.GRS_DEMO) iniciar(FL.usuario.value.trim().toLowerCase()); }
+    catch (e) { $("#lerr").textContent = "Correo o contraseña incorrectos."; $("#lerr").hidden = false; }
+  };
+  Store.onAuth(u => { if (u) iniciar(u); else { FL.hidden = false; V.hidden = true; } });
+
+  async function iniciar(correo) {
+    correo = String(correo).toLowerCase();
+    prov = window.GRS_DEMO ? { nombre: "Proveedor de prueba", correo, categorias: T.categorias.map(c => c.id) } : await Store.doc("proveedores", correo).catch(() => null);
+    if (!prov || prov.activo === false) {
+      FL.hidden = false; V.hidden = true;
+      $("#lerr").textContent = `La cuenta ${correo} no está registrada como proveedor del colegio. Ingrese con el correo de proveedor o comuníquese con la secretaría.`; $("#lerr").hidden = false;
+      return;
+    }
+    FL.hidden = true; V.hidden = false;
+    await cargar();
+  }
+  async function cargar() {
+    V.innerHTML = '<div class="card">Cargando pedidos…</div>';
+    try {
+      const lotes = await Promise.all((prov.categorias || []).map(c => Store.donde("pedidos", "categoria", c, "visibleProveedor", true)));
+      pedidos = lotes.flat().sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+      pintar();
+    } catch (e) { console.error(e); V.innerHTML = `<div class="card"><div class="aviso aviso-r">No se pudieron cargar los pedidos: ${esc(e.message)}</div></div>`; }
+  }
+  const catNombre = id => (T.categorias.find(c => c.id === id) || { nombre: id }).nombre;
+  const pagadoCompleto = p => p.totalVerificado && (Number(p.pagado) || 0) >= Number(p.total);
+
+  function pintar() {
+    const grupos = { pendientes: p => ["enviado", "aprobado"].includes(p.estado), confeccion: p => p.estado === "confeccion", listo: p => p.estado === "listo", entregado: p => p.estado === "entregado", todos: p => p.estado !== "cancelado" };
+    const cuenta = k => pedidos.filter(grupos[k]).length;
+    const lst = pedidos.filter(grupos[filtro]);
+    // prendas por confeccionar (resumen de tallas)
+    const porHacer = {};
+    pedidos.filter(p => ["enviado", "aprobado", "confeccion"].includes(p.estado)).forEach(p => p.items.filter(x => !x.disponible).forEach(x => { const k = x.nombre + " · talla " + x.talla; porHacer[k] = (porHacer[k] || 0) + x.cant; }));
+    V.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+        <div><b style="font-size:18px">${esc(prov.nombre || prov.correo)}</b><br><span style="color:var(--gris)">${esc((prov.categorias || []).map(catNombre).join(", "))}</span></div>
+        <div><button class="btn btn-s" id="b-rec">↻ Actualizar</button> <button class="btn btn-s" id="b-salir">Salir</button></div></div></div>
+      <div class="resumen">
+        <div><b>${cuenta("pendientes")}</b>Nuevos (poner fecha)</div><div><b>${cuenta("confeccion")}</b>En confección</div>
+        <div><b>${cuenta("listo")}</b>Listos para recoger</div><div><b>${cuenta("entregado")}</b>Entregados</div></div>
+      ${Object.keys(porHacer).length ? `<div class="card"><h2>🧵 Prendas por confeccionar</h2><table class="tt">${Object.entries(porHacer).sort().map(([k, n]) => `<tr><td>${esc(k)}</td><td class="num"><b>${n}</b></td></tr>`).join("")}</table></div>` : ""}
+      <div class="card"><div class="filtros">${[["pendientes", "Nuevos"], ["confeccion", "En confección"], ["listo", "Listos"], ["entregado", "Entregados"], ["todos", "Todos"]].map(([k, t]) => `<button data-f="${k}" class="${filtro === k ? "on" : ""}">${t} (${cuenta(k)})</button>`).join("")}</div>
+        ${lst.length ? lst.map(tarjeta).join("") : '<p style="color:var(--gris)">No hay pedidos en esta lista.</p>'}</div>`;
+    $("#b-salir").onclick = async () => { await Store.logout(); location.reload(); };
+    $("#b-rec").onclick = cargar;
+    $$("[data-f]").forEach(b => b.onclick = () => { filtro = b.dataset.f; pintar(); });
+    $$("[data-acc]").forEach(b => b.onclick = () => accion(b.dataset.id, b.dataset.acc));
+  }
+  function tarjeta(p) {
+    const saldo = Math.max(0, Number(p.total) - (Number(p.pagado) || 0)), ok = pagadoCompleto(p), enviado = Number(p.enviadoProveedor) || 0;
+    const est = p.estado === "aprobado" ? "enviado" : p.estado;
+    return `<div class="ped">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div><b>${esc(p.estudiante)}</b> · ${esc(p.grado)}<br><small style="color:var(--gris)">Pedido ${esc(p.id)} · ${fecha(p.creado)}${p.tel ? " · Tel. " + esc(p.tel) : ""}</small></div>
+        <div><span class="tag">${esc(PEDIDO_ESTADO[est] || est)}</span></div></div>
+      <table class="tt" style="margin-top:8px"><tr><th>Prenda</th><th>Talla</th><th class="num">Cant.</th><th></th></tr>
+        ${p.items.map(x => `<tr><td>${esc(x.nombre)}</td><td><b>${esc(x.talla)}</b></td><td class="num">${x.cant}</td><td>${x.disponible ? '<span class="tag tag-ok">Ya confeccionado</span>' : '<span class="tag tag-a">Confeccionar</span>'}</td></tr>`).join("")}</table>
+      <div style="margin-top:10px;font-size:14px">Valor del pedido: <b>${pesos(p.total)}</b> · El colegio le ha enviado: <b>${pesos(enviado)}</b></div>
+      <div class="aviso ${ok ? "aviso-ok" : "aviso-r"}" style="margin:10px 0 0">${ok ? "✅ <b>Pagado completo por la familia.</b> Puede entregarlo." : `⛔ <b>La familia tiene saldo pendiente con el colegio (${pesos(saldo)}).</b> No lo entregue hasta que aparezca pagado completo. El saldo se paga al colegio, nunca al proveedor.`}</div>
+      ${p.estado === "entregado" ? `<p style="margin:10px 0 0">Entregado el ${fecha(p.entregadoEl)}${p.entregadoA ? " a " + esc(p.entregadoA) : ""}.</p>` : `
+      <div class="grid" style="margin-top:10px">
+        <div class="c4"><label class="f">Fecha de entrega</label><input type="date" id="fe-${esc(p.id)}" value="${esc(p.fechaEntrega || "")}" min="${GRS.hoyISO()}"></div>
+        <div class="c8"><label class="f">Nota (opcional)</label><input id="no-${esc(p.id)}" value="${esc(p.notaProveedor || "")}"></div>
+      </div>
+      <div class="acciones" style="justify-content:flex-start;margin-top:10px">
+        ${p.estado !== "listo" ? `<button class="btn btn-a" data-acc="confeccion" data-id="${esc(p.id)}">🧵 Guardar fecha · en confección</button>
+        <button class="btn btn-ok" data-acc="listo" data-id="${esc(p.id)}">📦 Ya está listo para recoger</button>` : `<button class="btn btn-s" data-acc="fecha" data-id="${esc(p.id)}">Guardar fecha / nota</button>`}
+        ${p.estado === "listo" ? `<button class="btn ${ok ? "btn-ok" : "btn-s"}" data-acc="entregado" data-id="${esc(p.id)}" ${ok ? "" : "disabled title=\"Saldo pendiente\""}>✓ Entregado</button>` : ""}
+      </div>`}
+    </div>`;
+  }
+  async function accion(id, acc) {
+    const p = pedidos.find(x => x.id === id); if (!p) return;
+    const fe = ($("#fe-" + CSS.escape(id)) || {}).value || "", no = (($("#no-" + CSS.escape(id)) || {}).value || "").trim();
+    const patch = { notaProveedor: no, proveedorEl: new Date().toISOString() };
+    if (acc === "confeccion") { if (!fe) return alert("Coloque la fecha de entrega."); Object.assign(patch, { fechaEntrega: fe, estado: "confeccion" }); }
+    if (acc === "fecha") { if (fe) patch.fechaEntrega = fe; }
+    if (acc === "listo") { if (!confirm("¿Marcar el pedido como LISTO para recoger? La familia verá el aviso.")) return; Object.assign(patch, { estado: "listo", fechaEntrega: fe || GRS.hoyISO() }); }
+    if (acc === "entregado") {
+      if (!pagadoCompleto(p)) return alert("No se puede entregar: la familia tiene saldo pendiente con el colegio.");
+      const quien = prompt("¿Quién recibió el pedido? (nombre)"); if (!quien) return;
+      Object.assign(patch, { estado: "entregado", entregadoEl: new Date().toISOString(), entregadoA: quien.trim() });
+    }
+    try { await Store.campos("pedidos", id, patch); await cargar(); }
+    catch (e) { console.error(e); alert("No se pudo guardar: " + e.message); }
+  }
+})();
+</script>
+</body>
+</html>

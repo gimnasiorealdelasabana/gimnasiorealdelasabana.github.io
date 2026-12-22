@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tienda de uniformes · Gimnasio Real de la Sabana</title>
+<meta name="description" content="Uniformes oficiales del Colegio Gimnasio Real de la Sabana: elija prendas y tallas, abone y siga su pedido.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#d3182b">
+<link rel="icon" href="logo.jpeg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .prods { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .prod { border: 1.5px solid var(--linea); border-radius: 14px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+  .prod .img { aspect-ratio: 1 / 1; background: #f4f6fa; display: flex; align-items: center; justify-content: center; font-size: 56px; }
+  .prod .img img { width: 100%; height: 100%; object-fit: cover; }
+  .prod .cuerpo { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .prod h3 { margin: 0; font-size: 16px; color: var(--azul); }
+  .prod .precio { font-size: 20px; font-weight: 800; color: var(--rojo); }
+  .prod .inc { font-size: 13px; color: var(--gris); }
+  .prod .fila { display: flex; gap: 8px; align-items: end; margin-top: auto; }
+  .prod select, .prod input { padding: 9px; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--azul-suave); color: var(--azul); }
+  .tag-ok { background: var(--ok-suave); color: #0f5b31; } .tag-a { background: var(--alerta-suave); color: #6b4300; }
+  .carro { position: sticky; bottom: 0; z-index: 5; }
+  table.tt { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.tt th, table.tt td { padding: 8px 6px; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
+  table.tt .num { text-align: right; white-space: nowrap; }
+  .filtro-cat { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .filtro-cat button { border: 1.5px solid var(--linea); background: #fff; border-radius: 999px; padding: 7px 14px; font-weight: 700; }
+  .filtro-cat button.on { border-color: var(--rojo); color: var(--rojo); }
+  .ped { border: 1.5px solid var(--linea); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="marca">
+    <img src="logo.jpeg" alt="Escudo Colegio Gimnasio Real de la Sabana">
+    <div>
+      <div class="t1">Colegio</div>
+      <div class="t2">Gimnasio Real de la Sabana</div>
+      <div class="t3">Preescolar y Primaria · Madrid, Cundinamarca</div>
+    </div>
+  </div>
+  <h1 class="hero-tit">Tienda de uniformes</h1>
+  <p class="hero-sub">Uniformes oficiales del colegio. Elija prendas y tallas, abone mínimo la mitad y siga su pedido hasta la entrega.</p>
+</header>
+
+<main class="wrap">
+  <div id="demo" class="aviso aviso-a" hidden>MODO DE PRUEBA: nada de lo que haga aquí llega al colegio.</div>
+  <form id="facceso" class="card">
+    <h2>Ingresar</h2>
+    <p class="ayuda">Escriba el código de inscripción del estudiante y su número de documento.</p>
+    <div class="grid">
+      <div class="c6"><label class="f">Código de inscripción</label><input name="codigo" required placeholder="RS27-XXXX-XXXX" style="text-transform:uppercase"></div>
+      <div class="c6"><label class="f">Documento del estudiante</label><input name="doc" required inputmode="numeric"></div>
+    </div>
+    <div id="aerr" class="aviso aviso-r" hidden style="margin-top:14px"></div>
+    <div class="acciones"><a href="./" class="btn btn-s" id="a-volver">← Inscripciones</a><button class="btn btn-a">Entrar a la tienda</button></div>
+  </form>
+
+  <div id="vista" hidden></div>
+</main>
+
+<footer class="pie">Colegio Gimnasio Real de la Sabana · Carrera 6 No. 5-05, Centro · Madrid, Cundinamarca<br>Sus datos están protegidos conforme a la Ley 1581 de 2012.</footer>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+(async function () {
+  const { C, Store, esc, pesos, fecha, nombreEst, archivoReducido, PEDIDO_ESTADO } = GRS;
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  if (window.GRS_DEMO) { $("#demo").hidden = false; $("#a-volver").href = "./?demo"; }
+  const V = $("#vista"), FA = $("#facceso"), q = new URLSearchParams(location.search);
+  let T, i, codigo, docNum, fotos = {}, pedidos = [], catSel = "";
+  const CK = () => "grs" + C.anio + "_carro_" + codigo;
+  let carro = [];
+
+  try { await Store.init(); T = await Store.getTienda(); }
+  catch (e) { console.error(e); $("#aerr").textContent = "No fue posible conectar con el colegio. Revise su conexión."; $("#aerr").hidden = false; return; }
+
+  try { const u = JSON.parse(localStorage.getItem("grs" + C.anio + "_ultimo") || "null"); if (u) { FA.codigo.value = u.codigo; FA.doc.value = u.doc; } } catch (e) {}
+  if (q.get("c")) FA.codigo.value = q.get("c");
+  if (q.get("d")) FA.doc.value = q.get("d");
+  FA.onsubmit = async ev => { ev.preventDefault(); await entrar(); };
+  if (FA.codigo.value && FA.doc.value) entrar();
+
+  async function entrar() {
+    $("#aerr").hidden = true;
+    try {
+      const x = await Store.obtener(FA.codigo.value), d = FA.doc.value.replace(/\s|\./g, "");
+      if (!x || x.numDoc !== d) return err("No encontramos una inscripción con ese código y documento.");
+      if (GRS.estadoReal(x) !== "guardado") return err("La tienda se habilita cuando el cupo del estudiante está guardado (inscripción pagada).");
+      i = x; codigo = x.codigo; docNum = d;
+      try { localStorage.setItem("grs" + C.anio + "_ultimo", JSON.stringify({ codigo, doc: d })); } catch (e) {}
+      try { carro = JSON.parse(localStorage.getItem(CK()) || "[]"); } catch (e) { carro = []; }
+      FA.hidden = true; V.hidden = false;
+      const visibles = productos();
+      await Promise.all(visibles.map(p => Store.doc("config", "tiendafoto_" + p.id).then(f => { if (f && f.data) fotos[p.id] = f.data; }).catch(() => {})));
+      await cargarPedidos();
+      pintar();
+    } catch (e) { console.error(e); err("No fue posible consultar. Intente de nuevo."); }
+  }
+  function err(t) { $("#aerr").textContent = t; $("#aerr").hidden = false; }
+
+  // productos que ve esta familia: activos, con precio y que aplican al grado
+  const productos = () => T.productos.filter(p => p.activo !== false && Number(p.precio) > 0 && GRS.docAplica(p, i.grado));
+  const prodDe = id => T.productos.find(p => p.id === id);
+  const stock = (pid, talla) => Number(((T.existencias || {})[pid] || {})[talla]) || 0;
+  const catNombre = id => (T.categorias.find(c => c.id === id) || { nombre: id }).nombre;
+  const guardarCarro = () => { try { localStorage.setItem(CK(), JSON.stringify(carro)); } catch (e) {} };
+  // disponibilidad de cada línea del carrito (descuenta lo que ya pidió en otras líneas iguales)
+  function conDisponibilidad(lst) {
+    const usado = {};
+    return lst.map(x => { const k = x.pid + "|" + x.talla, s = stock(x.pid, x.talla) - (usado[k] || 0);
+      usado[k] = (usado[k] || 0) + x.cant; return Object.assign({}, x, { disponible: s >= x.cant }); });
+  }
+
+  async function cargarPedidos() {
+    pedidos = [];
+    for (let n = 1; n <= 40; n++) {
+      const p = await Store.doc("pedidos", codigo + "_P" + n).catch(() => null);
+      if (!p) break;
+      pedidos.push(p);
+    }
+  }
+
+  function pintar() {
+    const ps = productos(), cats = [...new Set(ps.map(p => p.categoria))];
+    if (catSel && !cats.includes(catSel)) catSel = "";
+    const lst = ps.filter(p => !catSel || p.categoria === catSel);
+    V.innerHTML = `<div class="card"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between">
+        <div><b style="font-size:18px">${esc(nombreEst(i))}</b><br><span style="color:var(--gris)">${esc(i.grado)} · Código ${esc(codigo)}</span></div>
+        <button class="btn btn-s" id="b-salir">Salir</button></div></div>
+      ${pedidos.length ? `<div class="card"><h2>Mis pedidos</h2>${pedidos.slice().reverse().map(pintarPedido).join("")}</div>` : ""}
+      <div class="card"><h2>Uniformes oficiales</h2>
+        <p class="ayuda">Elija la prenda, la talla y la cantidad, y agréguela al carrito. La sudadera completa trae chaqueta, pantalón, camiseta y pantaloneta; también puede comprar piezas sueltas.
+          Vea el catálogo completo: <a href="tienda-img/uniformes-2027.jpg" target="_blank" rel="noopener">uniformes 2027</a>${ps.some(p => p.id === "delantal") ? ` · <a href="tienda-img/delantal-2027.jpg" target="_blank" rel="noopener">delantal 2027</a>` : ""}.</p>
+        ${cats.length > 1 ? `<div class="filtro-cat"><button data-cat="" class="${catSel ? "" : "on"}">Todo</button>${cats.map(c => `<button data-cat="${esc(c)}" class="${catSel === c ? "on" : ""}">${esc(catNombre(c))}</button>`).join("")}</div>` : ""}
+        ${lst.length ? `<div class="prods">${lst.map(tarjeta).join("")}</div>` : `<div class="aviso aviso-i">El colegio aún está definiendo los precios de los uniformes. Muy pronto podrá hacer su pedido aquí.</div>`}
+      </div>
+      <div id="carro"></div>`;
+    $("#b-salir").onclick = () => { localStorage.removeItem("grs" + C.anio + "_ultimo"); location.href = location.pathname + (window.GRS_DEMO ? "?demo" : ""); };
+    $$("[data-cat]").forEach(b => b.onclick = () => { catSel = b.dataset.cat; pintar(); });
+    $$("[data-add]").forEach(b => b.onclick = () => {
+      const p = prodDe(b.dataset.add), box = b.closest(".prod"), talla = box.querySelector("select").value, cant = Math.max(1, Number(box.querySelector("input").value) || 1);
+      if (!talla) return alert("Elija la talla.");
+      const ex = carro.find(x => x.pid === p.id && x.talla === talla);
+      if (ex) ex.cant += cant; else carro.push({ pid: p.id, talla, cant });
+      guardarCarro(); pintarCarro();
+      b.textContent = "✓ Agregado"; setTimeout(() => b.textContent = "🛒 Agregar", 1200);
+    });
+    enlazarPedidos();
+    pintarCarro();
+  }
+  function tarjeta(p) {
+    const disp = (p.tallas || []).some(t => stock(p.id, t) > 0);
+    return `<div class="prod">
+      <div class="img">${fotos[p.id] ? `<img src="${esc(fotos[p.id])}" alt="${esc(p.nombre)}">` : `<img src="tienda-img/${esc(p.id)}.jpg" alt="${esc(p.nombre)}" onerror="this.replaceWith(document.createTextNode('${p.tipo === "conjunto" ? "🧥" : /delantal/i.test(p.nombre) ? "🎨" : "👕"}'))">`}</div>
+      <div class="cuerpo">
+        <div>${p.tipo === "conjunto" ? '<span class="tag">Conjunto completo</span> ' : ""}${disp ? '<span class="tag tag-ok">Hay tallas disponibles</span>' : '<span class="tag tag-a">Se confecciona</span>'}</div>
+        <h3>${esc(p.nombre)}</h3>
+        ${p.incluye ? `<div class="inc">Incluye: ${esc(p.incluye)}</div>` : ""}${p.descripcion ? `<div class="inc">${esc(p.descripcion)}</div>` : ""}
+        <div class="precio">${pesos(p.precio)}</div>
+        <div class="fila">
+          <div style="flex:1"><label class="f" style="font-size:12px">Talla</label><select><option value="">Elija…</option>${(p.tallas || []).map(t => `<option value="${esc(t)}">${esc(t)}${stock(p.id, t) > 0 ? " ✓ disponible" : ""}</option>`).join("")}</select></div>
+          <div style="width:70px"><label class="f" style="font-size:12px">Cant.</label><input type="number" min="1" value="1"></div>
+        </div>
+        <button class="btn btn-p" data-add="${esc(p.id)}" style="padding:10px">🛒 Agregar</button>
+      </div></div>`;
+  }
+
+  function pintarCarro() {
+    const box = $("#carro"); if (!box) return;
+    carro = carro.filter(x => prodDe(x.pid));
+    if (!carro.length) { box.innerHTML = ""; return; }
+    const lineas = conDisponibilidad(carro).map(x => { const p = prodDe(x.pid); return Object.assign(x, { nombre: p.nombre, precio: Number(p.precio), subtotal: Number(p.precio) * x.cant, categoria: p.categoria }); });
+    const total = lineas.reduce((s, x) => s + x.subtotal, 0), min = Math.ceil(total * (Number(T.minAbonoPct) || 50) / 100);
+    const todoDisp = lineas.every(x => x.disponible);
+    box.innerHTML = `<div class="card carro" style="border:2px solid var(--rojo)"><h2>🛒 Su carrito</h2>
+      <div style="overflow-x:auto"><table class="tt"><tr><th>Prenda</th><th>Talla</th><th class="num">Cant.</th><th class="num">Valor</th><th>Disponibilidad</th><th></th></tr>
+      ${lineas.map((x, n) => `<tr><td>${esc(x.nombre)}</td><td>${esc(x.talla)}</td>
+        <td class="num"><input type="number" min="1" value="${x.cant}" data-cant="${n}" style="width:60px;padding:6px"></td>
+        <td class="num">${pesos(x.subtotal)}</td>
+        <td>${x.disponible ? '<span class="tag tag-ok">Disponible</span>' : '<span class="tag tag-a">Por confeccionar</span>'}</td>
+        <td><button class="mini-btn" data-quitar="${n}">✕</button></td></tr>`).join("")}
+      <tr><td colspan="3" class="num"><b>Total</b></td><td class="num"><b style="font-size:18px">${pesos(total)}</b></td><td colspan="2"></td></tr>
+      <tr><td colspan="3" class="num">Abono mínimo (${Number(T.minAbonoPct) || 50} %)</td><td class="num"><b style="color:var(--rojo)">${pesos(min)}</b></td><td colspan="2"></td></tr></table></div>
+      <div class="aviso ${todoDisp ? "aviso-ok" : "aviso-a"}" style="margin-top:12px">${todoDisp
+        ? "✅ <b>Todo está disponible.</b> Se lo entregan apenas el colegio apruebe su abono."
+        : `🧵 <b>Algunas prendas se deben confeccionar.</b> Entrega aproximada: <b>${Number(T.diasConfeccion) || 20} días</b> después de aprobado el abono (aprox. el <b>${fecha(new Date(Date.now() + (Number(T.diasConfeccion) || 20) * 864e5).toISOString())}</b>). El proveedor confirmará la fecha exacta y la verá aquí.`}</div>
+      <form id="fped">
+        <h3 style="margin:14px 0 6px">Abono por transferencia</h3>
+        ${T.mediosPago ? `<div class="aviso aviso-i" style="white-space:pre-line">${esc(T.mediosPago)}</div>` : ""}
+        <p class="ayuda">Abone mínimo ${pesos(min)} (o el total) y suba el comprobante. El colegio revisa el pago. El saldo se paga al colegio antes de recoger el pedido (nunca al proveedor).</p>
+        <div class="grid">
+          <div class="c4"><label class="f">Valor abonado *</label><input name="valor" type="number" min="${min}" max="${total}" required value="${min}"></div>
+          <div class="c4"><label class="f">Fecha de la transferencia *</label><input name="fecha" type="date" required value="${GRS.hoyISO()}" max="${GRS.hoyISO()}"></div>
+          <div class="c4"><label class="f">Referencia</label><input name="ref"></div>
+          <div class="c6"><label class="f">Comprobante (foto o PDF) *</label><input name="soporte" type="file" accept="image/*,application/pdf" required></div>
+          <div class="c6"><label class="f">Teléfono de contacto *</label><input name="tel" type="tel" required value="${esc(i.acuTel || "")}"></div>
+        </div>
+        <div id="perr" class="aviso aviso-r" hidden style="margin-top:12px"></div>
+        <div class="acciones"><button type="button" class="btn btn-s" id="b-vaciar">Vaciar carrito</button><button class="btn btn-p" id="b-pedir">Enviar pedido y comprobante</button></div>
+      </form></div>`;
+    $$("[data-quitar]").forEach(b => b.onclick = () => { carro.splice(Number(b.dataset.quitar), 1); guardarCarro(); pintarCarro(); });
+    $$("[data-cant]").forEach(inp => inp.onchange = () => { carro[Number(inp.dataset.cant)].cant = Math.max(1, Number(inp.value) || 1); guardarCarro(); pintarCarro(); });
+    $("#b-vaciar").onclick = () => { if (confirm("¿Vaciar el carrito?")) { carro = []; guardarCarro(); pintarCarro(); } };
+    $("#fped").onsubmit = ev => enviarPedido(ev, lineas, total, min);
+  }
+
+  async function enviarPedido(ev, lineas, total, min) {
+    ev.preventDefault();
+    const f = ev.target, b = $("#b-pedir"), e = $("#perr"); e.hidden = true;
+    const valor = Math.round(Number(f.valor.value) || 0);
+    if (valor < min) { e.textContent = `El abono mínimo es ${pesos(min)}.`; e.hidden = false; return; }
+    if (valor > total) { e.textContent = `El abono no puede ser mayor que el total (${pesos(total)}).`; e.hidden = false; return; }
+    b.disabled = true; b.textContent = "Enviando…";
+    try {
+      const arch = await archivoReducido(f.soporte.files[0]);
+      // un pedido por categoría (cada categoría tiene su proveedor)
+      const grupos = {};
+      lineas.forEach(x => (grupos[x.categoria] = grupos[x.categoria] || []).push(x));
+      const cats = Object.keys(grupos);
+      let resto = valor, n = pedidos.length;
+      const ahora = new Date().toISOString(), creados = [];
+      for (const [k, cat] of cats.entries()) {
+        const items = grupos[cat].map(x => ({ pid: x.pid, nombre: x.nombre, talla: x.talla, cant: x.cant, precio: x.precio, subtotal: x.subtotal, disponible: x.disponible }));
+        const tot = items.reduce((s, x) => s + x.subtotal, 0);
+        const ab = k === cats.length - 1 ? resto : Math.min(resto, Math.round(valor * tot / total)); resto -= ab;
+        n++; const id = codigo + "_P" + n;
+        const sk = "soporte" + Date.now();
+        await Store.poner("pedidos_docs", id + "_" + sk, Object.assign({ codigo, numDoc: docNum, anio: C.anio, subido: ahora }, arch));
+        await Store.poner("pedidos", id, { id, codigo, numDoc: docNum, anio: C.anio, estudiante: nombreEst(i).toUpperCase(), grado: i.grado, tel: f.tel.value.trim(),
+          categoria: cat, items, total: tot, minAbono: Math.ceil(tot * (Number(T.minAbonoPct) || 50) / 100),
+          abono: { valor: ab, fecha: f.fecha.value, ref: f.ref.value.trim(), medio: "Transferencia", soporte: sk, enviado: ahora },
+          estadoPago: "revision", estado: "nuevo", creado: ahora, actualizado: ahora });
+        creados.push(id);
+      }
+      carro = []; guardarCarro();
+      await cargarPedidos(); pintar();
+      alert(`✅ Pedido enviado (${creados.map(x => x.split("_").pop()).join(", ")}). El colegio revisará el comprobante; aquí verá el avance de su pedido.`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (er) { console.error(er); e.textContent = er.message || "No se pudo enviar el pedido. Intente de nuevo."; e.hidden = false; b.disabled = false; b.textContent = "Enviar pedido y comprobante"; }
+  }
+
+  function pintarPedido(p) {
+    const pagado = Number(p.pagado) || 0, saldo = Math.max(0, p.total - pagado);
+    let est = PEDIDO_ESTADO[p.estado] || p.estado, nota = "", color = "aviso-i";
+    if (p.estado === "cancelado") { color = "aviso-r"; nota = p.motivoCancelacion ? "Motivo: " + esc(p.motivoCancelacion) : ""; }
+    else if (p.estadoPago === "revision") { est = "Pago en revisión"; color = "aviso-a"; nota = `Reportó ${pesos(p.abono.valor)} el ${fecha(p.abono.fecha)}. El colegio lo está revisando.`; }
+    else if (p.estadoPago === "rechazado") { est = "Pago no aprobado"; color = "aviso-r"; nota = (p.motivoRechazo ? esc(p.motivoRechazo) + ". " : "") + "Por favor envíe de nuevo el comprobante."; }
+    else if (p.estado === "aprobado") nota = "El colegio está enviando su pedido al proveedor.";
+    else if (p.estado === "enviado") nota = "El proveedor recibió su pedido" + (p.fechaEntrega ? `. Fecha de entrega: <b>${fecha(p.fechaEntrega)}</b>.` : "; pronto confirmará la fecha de entrega.");
+    else if (p.estado === "confeccion") nota = `En confección. ${p.fechaEntrega ? `Fecha de entrega: <b>${fecha(p.fechaEntrega)}</b>.` : ""}`;
+    else if (p.estado === "listo") { color = saldo ? "aviso-a" : "aviso-ok"; nota = saldo ? `Su pedido está listo, pero <b>debe pagar el saldo de ${pesos(saldo)} al colegio</b> (transferencia y comprobante aquí abajo) antes de recogerlo.` : "Ya puede recogerlo con el proveedor. Está pagado completo."; }
+    else if (p.estado === "entregado") { color = "aviso-ok"; nota = `Entregado el ${fecha(p.entregadoEl)}.`; }
+    const puedePagar = p.estado !== "cancelado" && p.estado !== "entregado" && p.estadoPago !== "revision" && (saldo > 0 || p.estadoPago === "rechazado");
+    return `<div class="ped"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <b>Pedido ${esc(p.id.split("_").pop())} · ${fecha(p.creado)}</b><span class="tag">${esc(est)}</span></div>
+      <table class="tt" style="margin-top:8px">${p.items.map(x => `<tr><td>${esc(x.nombre)} · talla ${esc(x.talla)} × ${x.cant}</td><td class="num">${pesos(x.subtotal)}</td></tr>`).join("")}
+        <tr><td class="num">Total</td><td class="num"><b>${pesos(p.total)}</b></td></tr>
+        <tr><td class="num">Pagado (aprobado por el colegio)</td><td class="num">${pesos(pagado)}</td></tr>
+        <tr><td class="num">Saldo</td><td class="num"><b style="color:${saldo ? "var(--rojo)" : "var(--ok)"}">${pesos(saldo)}</b></td></tr></table>
+      ${nota ? `<div class="aviso ${color}" style="margin:10px 0 0">${nota}</div>` : ""}
+      ${puedePagar ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:800;color:var(--azul)">💵 ${p.estadoPago === "rechazado" ? "Enviar de nuevo el comprobante" : "Pagar el saldo"}</summary>
+        <form data-pagar="${esc(p.id)}" style="margin-top:8px"><div class="grid">
+          <div class="c4"><label class="f">Valor *</label><input name="valor" type="number" min="1" max="${p.estadoPago === "rechazado" && !pagado ? p.total : saldo}" required value="${p.estadoPago === "rechazado" && !pagado ? p.abono.valor : saldo}"></div>
+          <div class="c4"><label class="f">Fecha *</label><input name="fecha" type="date" required value="${GRS.hoyISO()}" max="${GRS.hoyISO()}"></div>
+          <div class="c4"><label class="f">Referencia</label><input name="ref"></div>
+          <div class="c12"><label class="f">Comprobante (foto o PDF) *</label><input name="soporte" type="file" accept="image/*,application/pdf" required></div>
+        </div><div class="acciones"><span></span><button class="btn btn-p">Enviar comprobante</button></div></form></details>` : ""}
+    </div>`;
+  }
+  function enlazarPedidos() {
+    $$("[data-pagar]").forEach(f => f.onsubmit = async ev => {
+      ev.preventDefault();
+      const p = pedidos.find(x => x.id === f.dataset.pagar), b = f.querySelector("button");
+      const min = !(Number(p.pagado) > 0) ? p.minAbono || 0 : 1, valor = Math.round(Number(f.valor.value) || 0);
+      if (valor < min) return alert(`El abono mínimo es ${pesos(min)}.`);
+      b.disabled = true; b.textContent = "Enviando…";
+      try {
+        const arch = await archivoReducido(f.soporte.files[0]), sk = "soporte" + Date.now(), ahora = new Date().toISOString();
+        await Store.poner("pedidos_docs", p.id + "_" + sk, Object.assign({ codigo, numDoc: docNum, anio: C.anio, subido: ahora }, arch));
+        await Store.campos("pedidos", p.id, { abono: { valor, fecha: f.fecha.value, ref: f.ref.value.trim(), medio: "Transferencia", soporte: sk, enviado: ahora }, estadoPago: "revision", actualizado: ahora });
+        await cargarPedidos(); pintar();
+        alert("✅ Comprobante enviado. El colegio lo revisará.");
+      } catch (er) { console.error(er); alert(er.message || "No se pudo enviar."); b.disabled = false; b.textContent = "Enviar comprobante"; }
+    });
+  }
+})();
+</script>
+</body>
+</html>

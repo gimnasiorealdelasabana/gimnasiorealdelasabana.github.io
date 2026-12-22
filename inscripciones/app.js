@@ -42,6 +42,31 @@
   // (Downloads\Gimnasio real de la sabana\contratos y otros).
   const MESES = ["Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre"];
   const DESC_ANUAL = 0.05;   // descuento por pago anual de pensiones
+  // ---------- tienda: catálogo inicial (sin precios: el colegio los coloca y solo entonces los ven los padres) ----------
+  const TALLAS_BASE = ["4", "6", "8", "10", "12", "14", "16", "S", "M"];
+  const prod = (id, nombre, tipo, extra) => Object.assign({ id, categoria: "uniformes", nombre, tipo, precio: 0, tallas: TALLAS_BASE.slice(), aplica: "todos", activo: true, incluye: "", descripcion: "" }, extra || {});
+  const TIENDA_BASE = {
+    minAbonoPct: 50, diasConfeccion: 20, mediosPago: "",
+    categorias: [{ id: "uniformes", nombre: "Uniformes" }],
+    productos: [
+      prod("sud-roja", "Sudadera roja completa (deportiva)", "conjunto", { incluye: "Chaqueta, pantalón, camiseta y pantaloneta" }),
+      prod("sud-azul", "Sudadera azul completa (formal / institucional)", "conjunto", { incluye: "Chaqueta, pantalón, camiseta y pantaloneta" }),
+      prod("chaq-roja", "Chaqueta de sudadera roja", "pieza"),
+      prod("pant-rojo", "Pantalón de sudadera rojo", "pieza"),
+      prod("chaq-azul", "Chaqueta de sudadera azul", "pieza"),
+      prod("pant-azul", "Pantalón de sudadera azul", "pieza"),
+      prod("pantaloneta", "Pantaloneta", "pieza"),
+      prod("cam-blanca", "Camiseta tipo polo blanca", "pieza"),
+      prod("cam-roja", "Camiseta tipo polo roja", "pieza"),
+      prod("cam-azul", "Camiseta tipo polo azul marino", "pieza"),
+      prod("delantal", "Delantal", "pieza", { aplica: "preescolar_primero", descripcion: "Para preescolar y primero. Azul marino con rojo, tela antifluido, puño elástico y bolsillos." })
+    ]
+  };
+  // Estados del pedido (lo que ve cada uno)
+  const PEDIDO_ESTADO = {
+    nuevo: "Pago en revisión", aprobado: "Pago aprobado", enviado: "Enviado al proveedor",
+    confeccion: "En confección", listo: "Listo para recoger", entregado: "Entregado", cancelado: "Cancelado"
+  };
   const VALORES_BASE = {
     "Prejardín": { matricula: 360000, pension: 360000 },
     "Jardín": { matricula: 358128, pension: 358128 },
@@ -294,6 +319,37 @@
     async todos(col) {
       if (fs) { const q = await fs.collection(col).where("anio", "==", C.anio).get(); return q.docs.map(d => d.data()); }
       return Object.values(coleccion.all(col));
+    },
+    // Documentos del año con un campo igual a un valor (p. ej. pedidos de una categoría)
+    async donde(col, campo, valor, campo2, valor2) {
+      if (fs) {
+        let q = fs.collection(col).where("anio", "==", C.anio).where(campo, "==", valor);
+        if (campo2) q = q.where(campo2, "==", valor2);
+        return (await q.get()).docs.map(d => d.data());
+      }
+      return Object.values(coleccion.all(col)).filter(x => x[campo] === valor && (!campo2 || x[campo2] === valor2));
+    },
+    // Crea un usuario (p. ej. proveedor) sin cerrar la sesión del administrador
+    async crearUsuario(correo, clave) {
+      if (!fs) return;   // modo demo
+      const sec = firebase.apps.find(x => x.name === "sec") || firebase.initializeApp(C.firebase, "sec");
+      await sec.auth().createUserWithEmailAndPassword(correo, clave);
+      await sec.auth().signOut();
+    },
+    // ---- tienda (uniformes y otros) ----
+    async getTienda() {
+      let t = null;
+      if (fs) { const d = await fs.collection("config").doc("tienda").get(); if (d.exists) t = d.data(); }
+      else { try { t = JSON.parse(localStorage.getItem(LK + "tienda") || "null"); } catch (e) {} }
+      const r = Object.assign({}, TIENDA_BASE, t || {});
+      if (!t || !Array.isArray(t.productos)) r.productos = TIENDA_BASE.productos.map(p => Object.assign({}, p));
+      if (!t || !Array.isArray(t.categorias)) r.categorias = TIENDA_BASE.categorias.slice();
+      r.existencias = Object.assign({}, (t && t.existencias) || {});
+      return r;
+    },
+    async saveTienda(t) {
+      if (fs) await fs.collection("config").doc("tienda").set(t);
+      else localStorage.setItem(LK + "tienda", JSON.stringify(t));
     },
     // Consecutivo seguro (factura, folio, carné): devuelve el siguiente número
     async siguiente(nombre) {
@@ -580,5 +636,5 @@
   }
 
   window.GRS = { C, GRADOS, ESTADOS, Store, esc, pesos, fecha, edad, nombreEst, estadoReal, telWa, hoja, imprimir, hoyISO, valorPara, TIPOS, fotoReducida, fotoSrc,
-    utilesId, pdfComoDato, abrirPdf, GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, DESC_ANUAL, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
+    utilesId, pdfComoDato, abrirPdf, GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, DESC_ANUAL, TIENDA_BASE, PEDIDO_ESTADO, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
 })();

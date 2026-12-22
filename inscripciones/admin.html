@@ -82,6 +82,7 @@
       <button id="b-wa">📲 Enviar a padres</button>
       <button id="b-folios" title="Imprime un folio por página (si hay un grado elegido en el filtro, solo ese grado)">🖨️ Folios</button>
       <button id="b-caja">📒 Caja</button>
+      <button id="b-tienda">👕 Tienda</button>
       <button id="b-cartera">💰 Cartera <span class="anio"></span></button>
       <button id="b-csv">⬇️ Excel (CSV)</button>
       <button id="b-cfg">⚙️ Configuración</button>
@@ -213,6 +214,20 @@
 </div>
 
 <!-- ============ MODAL CAJA (contabilidad) ============ -->
+<div class="modal" id="m-tienda" hidden>
+  <div class="card" style="max-width:1150px">
+    <div class="modal-cab"><h2>👕 Tienda — uniformes y otros productos</h2><button type="button" class="x" data-cerrar>✕</button></div>
+    <div class="filtros" id="tienda-tabs">
+      <button type="button" class="mini-btn" data-ttab="ped">📦 Pedidos</button>
+      <button type="button" class="mini-btn" data-ttab="cat">🏷️ Productos, precios, tallas y existencias</button>
+      <button type="button" class="mini-btn" data-ttab="prov">🤝 Proveedores y ajustes</button>
+    </div>
+    <div id="tt-ped"></div>
+    <div id="tt-cat" hidden></div>
+    <div id="tt-prov" hidden></div>
+  </div>
+</div>
+
 <div class="modal" id="m-caja" hidden>
   <div class="card" style="max-width:1150px">
     <div class="modal-cab"><h2>📒 Caja <span class="anio"></span> — ingresos y egresos</h2><button type="button" class="x" data-cerrar>✕</button></div>
@@ -1050,6 +1065,7 @@
     const todo = await Store.todos("cartera");
     caja.manuales = todo.filter(c => TIPOS_MANUALES.includes(c.tipo));
     caja.cupo = todo.find(c => c.id === "prestamo_cupo" || c.tipo === "cupo_prestamo") || null;
+    [caja.pedidos, caja.tienda] = await Promise.all([Store.todos("pedidos").catch(() => []), Store.getTienda().catch(() => null)]);
     caja.estudiantes = todo.filter(c => esFichaEstudiante(c) && !c.anulado);
   }
   // Separa el pago de la factura de matrícula en sus partes (si está pagada completa)
@@ -1081,6 +1097,14 @@
           detalle: `Pensión ${mes} — ${c.estudiante} (${c.grado})`, doc: "Recibo " + x.recibo, valor: Number(x.valor) || 0, orden: x.fecha || "" }); });
     });
     // otros ingresos y egresos registrados a mano
+    // tienda: abonos de las familias (ingreso por categoría) y dinero enviado al proveedor (egreso)
+    const cn = id => (((caja.tienda && caja.tienda.categorias) || []).find(c => c.id === id) || { nombre: "Uniformes" }).nombre;
+    (caja.pedidos || []).forEach(p => {
+      (p.pagos || []).forEach(x => mv.push({ fecha: x.fecha || (x.el || "").slice(0, 10), tipo: "ingreso", clase: cn(p.categoria),
+        detalle: `Pedido ${p.id.split("_").pop()} — ${p.estudiante} (${p.grado})${p.estado === "cancelado" ? " · pedido cancelado" : ""}`, doc: ["Transferencia", x.ref && "Ref. " + x.ref].filter(Boolean).join(" · "), valor: Number(x.valor) || 0, orden: x.el || "" }));
+      (p.envios || []).forEach(x => mv.push({ fecha: x.fecha || (x.el || "").slice(0, 10), tipo: "egreso", clase: "Pago a proveedores", fuente: cn(p.categoria),
+        detalle: `Envío al proveedor — pedido ${p.id.split("_").pop()} de ${p.estudiante}`, doc: [x.ref && "Ref. " + x.ref, "Se descuenta de: " + cn(p.categoria)].filter(Boolean).join(" · "), valor: Number(x.valor) || 0, orden: x.el || "" }));
+    });
     caja.manuales.filter(esPrestamo).forEach(e => mv.push({ fecha: e.fecha, tipo: e.tipo, numero: e.numero, id: e.id, anulado: !!e.anulado,
       clase: e.tipo === "prestamo" ? "Préstamo a CORPOSEPI" : "Devolución de CORPOSEPI", fuente: e.fuente || CUENTA_GENERAL,
       detalle: (e.tipo === "prestamo" ? "Préstamo a CORPOSEPI (sin interés)" : "CORPOSEPI devuelve al Gimnasio") + (e.concepto ? " — " + e.concepto : ""),
@@ -1260,6 +1284,260 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = `caja-${C.anio}-${GRS.hoyISO()}.csv`; a.click();
   };
+
+  // ---------- 👕 TIENDA: productos, pedidos y proveedores ----------
+  let T = null, peds = [], pedFiltro = "accion";
+  const PE = GRS.PEDIDO_ESTADO;
+  const catNom = id => ((T && T.categorias.find(c => c.id === id)) || { nombre: id }).nombre;
+  const slug = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  // foto de producto: cuadrada 600 px, sin recortar
+  const fotoProducto = file => new Promise((ok, fail) => {
+    if (!file || !/^image\//.test(file.type)) return fail(new Error("Use una foto (JPG o PNG)."));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const S = 600, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, S, S); const r = Math.min(S / img.width, S / img.height);
+      g.drawImage(img, (S - img.width * r) / 2, (S - img.height * r) / 2, img.width * r, img.height * r); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.8)); };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("No se pudo leer la imagen")); }; img.src = url;
+  });
+  $("#b-tienda").onclick = async () => {
+    $("#m-tienda").hidden = false; tiendaTab("ped");
+    $("#tt-ped").innerHTML = "Cargando…";
+    try { await cargarTienda(); pintarPedidos(); } catch (e) { console.error(e); $("#tt-ped").innerHTML = `<div class="aviso aviso-r">No se pudo cargar: ${esc(e.message)}</div>`; }
+  };
+  async function cargarTienda() { T = await Store.getTienda(); peds = (await Store.todos("pedidos")).sort((a, b) => String(b.creado).localeCompare(String(a.creado))); }
+  function tiendaTab(k) {
+    ["ped", "cat", "prov"].forEach(x => $("#tt-" + x).hidden = x !== k);
+    $$("[data-ttab]").forEach(b => b.style.background = b.dataset.ttab === k ? "var(--azul-suave)" : "#fff");
+    if (k === "cat" && T) pintarCatalogo();
+    if (k === "prov" && T) pintarProveedores();
+    if (k === "ped" && T) pintarPedidos();
+  }
+  $$("[data-ttab]").forEach(b => b.onclick = () => tiendaTab(b.dataset.ttab));
+
+  // ---- pedidos ----
+  const saldoPed = p => Math.max(0, Number(p.total) - (Number(p.pagado) || 0));
+  function pintarPedidos() {
+    const grupos = {
+      accion: ["Por atender", p => p.estado !== "cancelado" && (p.estadoPago === "revision" || (p.estado === "aprobado" && !p.visibleProveedor))],
+      prov: ["Con el proveedor", p => ["enviado", "confeccion"].includes(p.estado)],
+      listo: ["Listos para recoger", p => p.estado === "listo"],
+      saldo: ["Con saldo pendiente", p => p.estado !== "cancelado" && Number(p.pagado) > 0 && saldoPed(p) > 0],
+      entregado: ["Entregados", p => p.estado === "entregado"],
+      todos: ["Todos", p => true]
+    };
+    const vivos = peds.filter(p => p.estado !== "cancelado");
+    const recaudado = vivos.reduce((s, p) => s + (Number(p.pagado) || 0), 0), enviado = vivos.reduce((s, p) => s + (Number(p.enviadoProveedor) || 0), 0);
+    const porCobrar = vivos.filter(p => Number(p.pagado) > 0).reduce((s, p) => s + saldoPed(p), 0);
+    const lst = peds.filter(grupos[pedFiltro][1]);
+    $("#tt-ped").innerHTML = `<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+        <div class="kpi"><div class="n" style="font-size:20px">${vivos.length}</div><div class="l">Pedidos</div></div>
+        <div class="kpi"><div class="n" style="font-size:20px;color:var(--ok)">${pesos(recaudado)}</div><div class="l">Recibido de familias</div></div>
+        <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(enviado)}</div><div class="l">Enviado a proveedores</div></div>
+        <div class="kpi"><div class="n" style="font-size:20px;color:#b7791f">${pesos(porCobrar)}</div><div class="l">Saldos por cobrar a familias</div></div></div>
+      <p class="ayuda">Enlace para las familias: <b>${esc(new URL("tienda.html", location.href).href.replace(/\?.*/, ""))}</b> · Proveedores: <b>${esc(new URL("proveedor.html", location.href).href.replace(/\?.*/, ""))}</b></p>
+      <div class="filtros">${Object.entries(grupos).map(([k, [t, f]]) => `<button type="button" class="mini-btn" data-pf="${k}" style="${pedFiltro === k ? "background:var(--azul-suave)" : ""}">${t} (${peds.filter(f).length})</button>`).join("")}</div>
+      ${lst.length ? lst.map(tarjetaPedido).join("") : '<p style="color:var(--gris)">No hay pedidos en esta lista.</p>'}`;
+    $$("[data-pf]").forEach(b => b.onclick = () => { pedFiltro = b.dataset.pf; pintarPedidos(); });
+    enlazarPedidosAdm();
+  }
+  function tarjetaPedido(p) {
+    const pagado = Number(p.pagado) || 0, saldo = saldoPed(p), env = Number(p.enviadoProveedor) || 0;
+    const ins = lista.find(x => x.codigo === p.codigo), tel = p.tel || (ins && ins.acuTel) || "";
+    const est = p.estadoPago === "revision" ? "Pago en revisión" : p.estadoPago === "rechazado" ? "Pago rechazado" : PE[p.estado] || p.estado;
+    const msg = `Hola, le escribe el Colegio Gimnasio Real de la Sabana sobre el pedido de uniformes ${p.id.split("_").pop()} de ${p.estudiante}: ${est}.` +
+      (saldo && pagado ? ` Saldo pendiente: ${pesos(saldo)}.` : "") + ` Puede verlo en ${new URL("tienda.html", location.href).href.replace(/\?.*/, "")}?c=${p.codigo}&d=${p.numDoc}`;
+    return `<div class="pago-box" style="background:#fff;border-color:${p.estadoPago === "revision" ? "#f3d7a6" : "var(--linea)"}">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div><b>${esc(p.estudiante)}</b> · ${esc(p.grado)} · <span class="mono">${esc(p.id)}</span><br><small style="color:var(--gris)">${fecha(p.creado, true)} · ${esc(catNom(p.categoria))}${tel ? " · Tel. " + esc(tel) : ""}</small></div>
+        <div><span class="pill ${p.estado === "cancelado" || p.estadoPago === "rechazado" ? "st-venc" : p.estado === "entregado" ? "st-ok" : ""}" style="${p.estadoPago === "revision" ? "background:var(--alerta-suave);color:#6b4300" : ""}">${esc(est)}</span></div></div>
+      <div class="tabla-wrap"><table class="t" style="margin-top:6px"><tbody>${p.items.map(x => `<tr><td>${esc(x.nombre)}</td><td>Talla <b>${esc(x.talla)}</b></td><td style="text-align:right">× ${x.cant}</td><td style="text-align:right">${pesos(x.subtotal)}</td><td>${x.disponible ? '<span class="pill st-ok">Disponible</span>' : '<span class="pill" style="background:var(--alerta-suave);color:#6b4300">Confeccionar</span>'}</td></tr>`).join("")}</tbody></table></div>
+      <div style="margin-top:8px;font-size:14px">Total <b>${pesos(p.total)}</b> · Pagado (aprobado) <b style="color:var(--ok)">${pesos(pagado)}</b> · Saldo <b style="color:${saldo ? "var(--rojo)" : "var(--ok)"}">${pesos(saldo)}</b> · Enviado al proveedor <b>${pesos(env)}</b>
+        ${p.fechaEntrega ? ` · Entrega <b>${fecha(p.fechaEntrega)}</b>` : ""}${p.notaProveedor ? `<br><small>Nota del proveedor: ${esc(p.notaProveedor)}</small>` : ""}
+        ${p.estado === "entregado" ? `<br><small>Entregado el ${fecha(p.entregadoEl, true)}${p.entregadoA ? " a " + esc(p.entregadoA) : ""}</small>` : ""}</div>
+      ${(p.pagos || []).length ? `<small style="color:var(--gris)">Pagos: ${p.pagos.map(x => `${pesos(x.valor)} (${fecha(x.fecha)}${x.ref ? ", ref. " + esc(x.ref) : ""})`).join(" · ")}</small><br>` : ""}
+      ${(p.envios || []).length ? `<small style="color:var(--gris)">Envíos al proveedor: ${p.envios.map(x => `${pesos(x.valor)} (${fecha(x.fecha)}${x.ref ? ", ref. " + esc(x.ref) : ""})`).join(" · ")}</small>` : ""}
+      ${p.estadoPago === "revision" ? `<div class="aviso aviso-a" style="margin:10px 0 0">💵 La familia reporta <b>${pesos(p.abono.valor)}</b> el ${fecha(p.abono.fecha)}${p.abono.ref ? " (ref. " + esc(p.abono.ref) + ")" : ""}.
+        ${!pagado && p.abono.valor < (p.minAbono || 0) ? `<b style="color:var(--rojo)">Es menos del abono mínimo (${pesos(p.minAbono)}).</b>` : ""}
+        <div class="acciones" style="margin:8px 0 0;justify-content:flex-start;align-items:end">
+          <button type="button" class="btn btn-s" data-psop="${esc(p.id)}">📎 Ver comprobante</button>
+          <span><label class="f" style="font-size:12px">Valor recibido</label><input type="number" min="1" value="${p.abono.valor}" id="pv-${esc(p.id)}" style="width:140px"></span>
+          <button type="button" class="btn btn-ok" data-paprobar="${esc(p.id)}">✓ Aprobar pago</button>
+          <button type="button" class="btn btn-s" data-prechazar="${esc(p.id)}" style="color:var(--rojo)">Rechazar</button></div></div>` : ""}
+      ${p.estado !== "cancelado" && p.estado !== "entregado" && pagado > 0 ? `<details style="margin-top:10px" ${p.estado === "aprobado" && !p.visibleProveedor ? "open" : ""}>
+        <summary style="cursor:pointer;font-weight:800;color:var(--azul)">🚚 ${p.visibleProveedor ? "Registrar otro envío de dinero al proveedor" : "Enviar el pedido al proveedor (registrar el dinero enviado)"}</summary>
+        <div class="acciones" style="margin:8px 0 0;justify-content:flex-start;align-items:end">
+          <span><label class="f" style="font-size:12px">Valor enviado</label><input type="number" min="0" id="ev-${esc(p.id)}" value="${p.visibleProveedor ? Math.max(0, p.total - env) : Math.ceil(p.total * (Number(T.minAbonoPct) || 50) / 100)}" style="width:140px"></span>
+          <span><label class="f" style="font-size:12px">Fecha</label><input type="date" id="ef-${esc(p.id)}" value="${GRS.hoyISO()}"></span>
+          <span><label class="f" style="font-size:12px">Referencia</label><input id="er-${esc(p.id)}" style="width:140px"></span>
+          <button type="button" class="btn btn-a" data-penviar="${esc(p.id)}">${p.visibleProveedor ? "Registrar envío" : "Registrar y pasar al proveedor"}</button></div>
+        <small style="color:var(--gris)">Sale de la caja como egreso «Pago a proveedores» descontado de la cuenta ${esc(catNom(p.categoria))}. Si no envía dinero ahora, escriba 0: el proveedor igual verá el pedido.</small></details>` : ""}
+      <div class="acciones" style="margin:10px 0 0;justify-content:flex-start">
+        ${tel ? `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${telWa(tel)}?text=${encodeURIComponent(msg)}">📲 Avisar a la familia</a>` : ""}
+        ${(p.pagos || []).length ? `<button type="button" class="btn btn-s" data-psoptodos="${esc(p.id)}">📎 Comprobantes</button>` : ""}
+        ${p.estado !== "cancelado" && p.estado !== "entregado" ? `<button type="button" class="btn btn-s" data-pcancelar="${esc(p.id)}" style="color:var(--rojo)">Cancelar pedido</button>` : ""}
+      </div></div>`;
+  }
+  async function verSoportePed(p, k) {
+    const d = await Store.doc("pedidos_docs", p.id + "_" + k).catch(() => null);
+    if (d && d.tipo === "pdf") GRS.abrirPdf(d.data, d.nombre); else verArchivo(d);
+  }
+  function enlazarPedidosAdm() {
+    const P = id => peds.find(x => x.id === id);
+    const guardarPed = async (p, patch, msg) => {
+      try { await Store.campos("pedidos", p.id, Object.assign({ actualizado: new Date().toISOString() }, patch)); await cargarTienda(); pintarPedidos(); toast(msg); }
+      catch (e) { console.error(e); toast("No se pudo guardar: " + e.message); }
+    };
+    $$("[data-psop]").forEach(b => b.onclick = () => { const p = P(b.dataset.psop); verSoportePed(p, p.abono.soporte); });
+    $$("[data-psoptodos]").forEach(b => b.onclick = () => { const p = P(b.dataset.psoptodos); p.pagos.forEach(x => x.soporte && verSoportePed(p, x.soporte)); });
+    $$("[data-paprobar]").forEach(b => b.onclick = async () => {
+      const p = P(b.dataset.paprobar), valor = Math.round(Number($("#pv-" + CSS.escape(p.id)).value) || 0);
+      if (!valor) return toast("Escriba el valor recibido");
+      const primero = !(Number(p.pagado) > 0);
+      // verificación del total contra los precios (evita cambios hechos desde el navegador)
+      const calc = p.items.reduce((s, x) => s + Number(x.precio) * Number(x.cant), 0);
+      const difPrecio = p.items.filter(x => { const pr = T.productos.find(y => y.id === x.pid); return !pr || Number(pr.precio) !== Number(x.precio); });
+      let av = `¿Aprobar el pago de ${pesos(valor)} del pedido ${p.id}?`;
+      if (calc !== Number(p.total)) av += `\n\n⚠️ El total del pedido (${pesos(p.total)}) no coincide con la suma de las prendas (${pesos(calc)}). Se corregirá a ${pesos(calc)}.`;
+      if (difPrecio.length) av += `\n\n⚠️ Precios distintos a los actuales en: ${difPrecio.map(x => x.nombre).join(", ")}. Se respeta el precio con el que la familia hizo el pedido.`;
+      if (primero && valor < (p.minAbono || 0)) av += `\n\n⚠️ Es menos del abono mínimo (${pesos(p.minAbono)}).`;
+      if (!confirm(av)) return;
+      const pagos = (p.pagos || []).concat([{ valor, fecha: p.abono.fecha, ref: p.abono.ref || "", soporte: p.abono.soporte, aprobadoPor: Store.usuario(), el: new Date().toISOString() }]);
+      const patch = { pagos, pagado: (Number(p.pagado) || 0) + valor, estadoPago: "aprobado", motivoRechazo: null, total: calc, totalVerificado: true };
+      if (primero && p.estado === "nuevo") {
+        patch.estado = "aprobado";
+        // separa del inventario lo que estaba disponible
+        const items = p.items.map(x => Object.assign({}, x)), ex = T.existencias;
+        items.forEach(x => { if (!x.disponible) return; const s = Number((ex[x.pid] || {})[x.talla]) || 0;
+          if (s >= x.cant) { ex[x.pid] = Object.assign({}, ex[x.pid], { [x.talla]: s - x.cant }); x.reservado = true; } else x.disponible = false; });
+        patch.items = items;
+        if (items.some(x => x.reservado)) await Store.saveTienda(T);
+      }
+      guardarPed(p, patch, "Pago aprobado ✓" + (primero ? " — ahora envíe el pedido al proveedor" : ""));
+    });
+    $$("[data-prechazar]").forEach(b => b.onclick = () => {
+      const p = P(b.dataset.prechazar), mo = prompt("Motivo del rechazo (la familia lo verá):"); if (!mo) return;
+      guardarPed(p, { estadoPago: "rechazado", motivoRechazo: mo }, "Pago rechazado — avísele a la familia");
+    });
+    $$("[data-penviar]").forEach(b => b.onclick = () => {
+      const p = P(b.dataset.penviar), id = CSS.escape(p.id), valor = Math.max(0, Math.round(Number($("#ev-" + id).value) || 0));
+      if (!confirm(valor ? `¿Registrar que el colegio le envió ${pesos(valor)} al proveedor por el pedido ${p.id}?` : `¿Pasar el pedido ${p.id} al proveedor sin registrar dinero enviado?`)) return;
+      const envios = (p.envios || []).concat(valor ? [{ valor, fecha: $("#ef-" + id).value || GRS.hoyISO(), ref: $("#er-" + id).value.trim(), por: Store.usuario(), el: new Date().toISOString() }] : []);
+      guardarPed(p, { envios, enviadoProveedor: envios.reduce((s, x) => s + x.valor, 0), visibleProveedor: true, estado: p.estado === "aprobado" ? "enviado" : p.estado },
+        p.visibleProveedor ? "Envío registrado ✓" : "Pedido enviado al proveedor ✓");
+    });
+    $$("[data-pcancelar]").forEach(b => b.onclick = async () => {
+      const p = P(b.dataset.pcancelar), mo = prompt(`¿Cancelar el pedido ${p.id}? Escriba el motivo (la familia lo verá).` + (Number(p.pagado) ? `\n\nOjo: la familia ya pagó ${pesos(p.pagado)}; la devolución se hace por fuera.` : "")); if (!mo) return;
+      // devuelve al inventario lo que se había separado
+      if (p.items.some(x => x.reservado)) { const ex = T.existencias;
+        p.items.filter(x => x.reservado).forEach(x => { ex[x.pid] = Object.assign({}, ex[x.pid], { [x.talla]: (Number((ex[x.pid] || {})[x.talla]) || 0) + x.cant }); });
+        await Store.saveTienda(T); }
+      guardarPed(p, { estado: "cancelado", motivoCancelacion: mo, items: p.items.map(x => Object.assign({}, x, { reservado: false })) }, "Pedido cancelado");
+    });
+  }
+
+  // ---- catálogo ----
+  function pintarCatalogo() {
+    const ops = (lst, v) => lst.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("");
+    $("#tt-cat").innerHTML = `<p class="ayuda">Los padres solo ven los productos <b>activos y con precio</b>. Las tallas se escriben separadas por coma. En <b>Existencias</b> coloque las prendas que el proveedor ya tiene confeccionadas, por talla: así el padre ve «Disponible» o «Por confeccionar».</p>
+      <div class="tabla-wrap"><table class="t" id="tc"><thead><tr><th>Foto</th><th>Producto</th><th>Precio</th><th>Tallas</th><th>Para</th><th>Activo</th><th></th></tr></thead><tbody>
+      ${T.productos.map((p, n) => `<tr data-pn="${n}">
+        <td style="width:84px"><label style="cursor:pointer;display:block;text-align:center"><img data-fimg="${esc(p.id)}" alt="" src="tienda-img/${esc(p.id)}.jpg" onerror="this.removeAttribute('src')" style="width:64px;height:64px;object-fit:cover;border-radius:8px;background:#f4f6fa;display:block;margin:auto">
+          <small style="color:var(--azul)">Cambiar</small><input type="file" accept="image/*" data-foto="${n}" hidden></label></td>
+        <td style="min-width:260px"><input data-k="nombre" value="${esc(p.nombre)}" style="font-weight:700">
+          <div style="display:flex;gap:6px;margin-top:4px"><select data-k="tipo">${ops([["pieza", "Pieza suelta"], ["conjunto", "Conjunto completo"]], p.tipo)}</select>
+          <select data-k="categoria">${ops(T.categorias.map(c => [c.id, c.nombre]), p.categoria)}</select></div>
+          <input data-k="incluye" value="${esc(p.incluye || "")}" placeholder="Incluye (para conjuntos)" style="margin-top:4px">
+          <input data-k="descripcion" value="${esc(p.descripcion || "")}" placeholder="Descripción (opcional)" style="margin-top:4px"></td>
+        <td><input data-k="precio" type="number" min="0" step="1" value="${Number(p.precio) || 0}" style="width:120px"></td>
+        <td><input data-k="tallas" value="${esc((p.tallas || []).join(", "))}" style="min-width:150px">
+          <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--azul);font-size:13px;font-weight:700">Existencias (${(p.tallas || []).reduce((s, t) => s + (Number((T.existencias[p.id] || {})[t]) || 0), 0)})</summary>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px">${(p.tallas || []).map(t => `<label style="font-size:12px">${esc(t)}<input type="number" min="0" data-ex="${esc(t)}" value="${Number((T.existencias[p.id] || {})[t]) || 0}" style="padding:5px"></label>`).join("")}</div></details></td>
+        <td><select data-k="aplica">${ops(Object.entries(GRS.APLICA_DOC), p.aplica || "todos")}</select></td>
+        <td style="text-align:center"><input type="checkbox" data-k="activo" ${p.activo !== false ? "checked" : ""} style="width:20px;height:20px"></td>
+        <td><button type="button" class="mini-btn" data-pdel="${n}" title="Eliminar">🗑</button></td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="acciones"><button type="button" class="btn btn-s" id="tc-add">➕ Agregar producto</button><button type="button" class="btn btn-p" id="tc-save">Guardar productos y existencias</button></div>`;
+    T.productos.forEach(p => Store.doc("config", "tiendafoto_" + p.id).then(f => { const im = $(`[data-fimg="${CSS.escape(p.id)}"]`); if (im && f && f.data) im.src = f.data; }).catch(() => {}));
+    const leer = () => {   // pasa lo escrito en la tabla a T
+      $$("#tc tr[data-pn]").forEach(tr => {
+        const p = T.productos[Number(tr.dataset.pn)];
+        tr.querySelectorAll("[data-k]").forEach(el => { const k = el.dataset.k;
+          p[k] = k === "activo" ? el.checked : k === "precio" ? Math.max(0, Math.round(Number(el.value) || 0)) : k === "tallas" ? el.value.split(",").map(x => x.trim()).filter(Boolean) : el.value.trim(); });
+        const ex = {}; tr.querySelectorAll("[data-ex]").forEach(el => { if (p.tallas.includes(el.dataset.ex)) ex[el.dataset.ex] = Math.max(0, Math.round(Number(el.value) || 0)); });
+        T.existencias[p.id] = Object.assign({}, T.existencias[p.id] || {}, ex);
+      });
+    };
+    $("#tc-add").onclick = () => { leer(); const n = prompt("Nombre del producto nuevo:"); if (!n) return;
+      let id = slug(n) || "prod"; while (T.productos.some(p => p.id === id)) id += "-2";
+      T.productos.push({ id, categoria: T.categorias[0].id, nombre: n.trim(), tipo: "pieza", precio: 0, tallas: ["4", "6", "8", "10", "12", "14", "16", "S", "M"], aplica: "todos", activo: true, incluye: "", descripcion: "" });
+      pintarCatalogo(); };
+    $$("[data-pdel]").forEach(b => b.onclick = () => { leer(); const p = T.productos[Number(b.dataset.pdel)];
+      if (!confirm(`¿Eliminar «${p.nombre}» del catálogo? (Los pedidos ya hechos no cambian.)`)) return;
+      T.productos.splice(Number(b.dataset.pdel), 1); pintarCatalogo(); });
+    $$("[data-foto]").forEach(inp => inp.onchange = async () => {
+      const p = T.productos[Number(inp.dataset.foto)];
+      try { const data = await fotoProducto(inp.files[0]); await Store.poner("config", "tiendafoto_" + p.id, { data, producto: p.id });
+        const im = $(`[data-fimg="${CSS.escape(p.id)}"]`); if (im) im.src = data; toast("Foto guardada ✓"); } catch (e) { toast(e.message); }
+    });
+    $("#tc-save").onclick = async () => {
+      leer();
+      try { await Store.saveTienda(T); toast("Productos guardados ✓ — los padres ya ven los cambios"); pintarCatalogo(); } catch (e) { toast("No se pudo guardar: " + e.message); }
+    };
+  }
+
+  // ---- proveedores y ajustes ----
+  function pintarProveedores() {
+    const provs = T.proveedores || [];
+    $("#tt-prov").innerHTML = `<div class="grid">
+      <div class="c6"><h3 style="margin:0 0 8px;color:var(--azul)">Ajustes de la tienda</h3>
+        <form id="fta"><div class="grid">
+          <div class="c6"><label class="f">Abono mínimo (%)</label><input name="minAbonoPct" type="number" min="1" max="100" value="${Number(T.minAbonoPct) || 50}"></div>
+          <div class="c6"><label class="f">Días aprox. de confección</label><input name="diasConfeccion" type="number" min="1" value="${Number(T.diasConfeccion) || 20}"></div>
+          <div class="c12"><label class="f">Cuenta para transferencias (la ven los padres)</label><textarea name="mediosPago" rows="3" placeholder="Ej.: Cuenta de ahorros Banco X N.° … a nombre de …">${esc(T.mediosPago || "")}</textarea></div>
+          <div class="c12"><label class="f">Categorías (una por línea; cada una puede tener su proveedor)</label><textarea name="categorias" rows="4">${esc(T.categorias.map(c => c.nombre).join("\n"))}</textarea></div>
+        </div><div class="acciones"><span></span><button class="btn btn-p">Guardar ajustes</button></div></form></div>
+      <div class="c6"><h3 style="margin:0 0 8px;color:var(--azul)">Proveedores</h3>
+        ${provs.length ? `<table class="t"><tbody>${provs.map((x, n) => `<tr><td><b>${esc(x.nombre)}</b><br><small>${esc(x.correo)}</small></td><td>${esc((x.categorias || []).map(catNom).join(", "))}</td>
+          <td>${x.activo === false ? '<span class="pill st-venc">Inactivo</span>' : '<span class="pill st-ok">Activo</span>'}</td>
+          <td><button type="button" class="mini-btn" data-provact="${n}">${x.activo === false ? "Activar" : "Desactivar"}</button></td></tr>`).join("")}</tbody></table>` : '<p style="color:var(--gris)">Aún no hay proveedores.</p>'}
+        <form id="fprov" style="margin-top:12px"><h4 style="margin:0 0 6px">➕ Nuevo proveedor</h4><div class="grid">
+          <div class="c6"><label class="f">Nombre *</label><input name="nombre" required></div>
+          <div class="c6"><label class="f">Correo (será su usuario) *</label><input name="correo" type="email" required></div>
+          <div class="c6"><label class="f">Contraseña inicial * (mín. 6)</label><input name="clave" type="text" minlength="6" required autocomplete="new-password"></div>
+          <div class="c6"><label class="f">Categorías que atiende *</label>${T.categorias.map(c => `<label style="display:block;font-size:14px"><input type="checkbox" name="cat" value="${esc(c.id)}" ${c.id === "uniformes" ? "checked" : ""}> ${esc(c.nombre)}</label>`).join("")}</div>
+        </div><div id="prov-err" class="aviso aviso-r" hidden style="margin-top:10px"></div>
+        <div class="acciones"><span></span><button class="btn btn-a">Crear proveedor</button></div></form>
+        <p class="ayuda" style="margin-top:8px">El proveedor entra en <b>${esc(new URL("proveedor.html", location.href).href.replace(/\?.*/, ""))}</b> con ese correo y contraseña. Solo ve los pedidos de sus categorías que el colegio ya le pasó.</p></div></div>`;
+    $("#fta").onsubmit = async ev => {
+      ev.preventDefault(); const f = ev.target;
+      T.minAbonoPct = Math.min(100, Math.max(1, Number(f.minAbonoPct.value) || 50)); T.diasConfeccion = Math.max(1, Number(f.diasConfeccion.value) || 20); T.mediosPago = f.mediosPago.value.trim();
+      const nombres = f.categorias.value.split("\n").map(x => x.trim()).filter(Boolean);
+      if (!nombres.length) return toast("Debe haber al menos una categoría");
+      T.categorias = nombres.map(n => (T.categorias.find(c => c.nombre === n) || { id: slug(n), nombre: n }));
+      try { await Store.saveTienda(T); toast("Ajustes guardados ✓"); pintarProveedores(); } catch (e) { toast("No se pudo guardar: " + e.message); }
+    };
+    $("#fprov").onsubmit = async ev => {
+      ev.preventDefault(); const f = ev.target, er = $("#prov-err"), b = f.querySelector("button"); er.hidden = true;
+      const correo = f.correo.value.trim().toLowerCase(), cats = [...f.querySelectorAll("[name=cat]:checked")].map(x => x.value);
+      if (!cats.length) { er.textContent = "Elija al menos una categoría."; er.hidden = false; return; }
+      if ((T.proveedores || []).some(x => x.correo === correo)) { er.textContent = "Ese correo ya está registrado."; er.hidden = false; return; }
+      b.disabled = true; b.textContent = "Creando…";
+      try {
+        try { await Store.crearUsuario(correo, f.clave.value); }
+        catch (e) { if (!/already|in-use/i.test(e.code || e.message)) throw e; }   // si ya existía en Firebase, solo se registra como proveedor
+        const x = { correo, nombre: f.nombre.value.trim(), categorias: cats, activo: true, creado: new Date().toISOString() };
+        await Store.poner("proveedores", correo, x);
+        T.proveedores = (T.proveedores || []).concat([{ correo, nombre: x.nombre, categorias: cats, activo: true }]);
+        await Store.saveTienda(T);
+        toast("Proveedor creado ✓ — entréguele su correo y contraseña"); pintarProveedores();
+      } catch (e) { console.error(e); er.textContent = e.code === "auth/weak-password" ? "La contraseña es muy débil (mínimo 6 caracteres)." : "No se pudo crear: " + e.message; er.hidden = false; b.disabled = false; b.textContent = "Crear proveedor"; }
+    };
+    $$("[data-provact]").forEach(b => b.onclick = async () => {
+      const x = T.proveedores[Number(b.dataset.provact)]; x.activo = x.activo === false;
+      try { await Store.campos("proveedores", x.correo, { activo: x.activo }); await Store.saveTienda(T); toast(x.activo ? "Proveedor activado" : "Proveedor desactivado"); pintarProveedores(); }
+      catch (e) { toast("No se pudo guardar: " + e.message); }
+    });
+  }
 
   // ---------- 📚 listas de útiles por grado ----------
   async function pintarUtiles() {
