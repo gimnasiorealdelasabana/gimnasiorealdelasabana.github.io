@@ -113,7 +113,7 @@
     $$("[data-acc]").forEach(b => b.onclick = () => accion(b.dataset.id, b.dataset.acc));
   }
   function tarjeta(p) {
-    const saldo = Math.max(0, Number(p.total) - (Number(p.pagado) || 0)), ok = pagadoCompleto(p), enviado = Number(p.enviadoProveedor) || 0;
+    const ok = pagadoCompleto(p), enviado = Number(p.enviadoProveedor) || 0;
     const est = p.estado === "aprobado" ? "enviado" : p.estado;
     return `<div class="ped">
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -121,8 +121,8 @@
         <div><span class="tag">${esc(PEDIDO_ESTADO[est] || est)}</span></div></div>
       <table class="tt" style="margin-top:8px"><tr><th>Prenda</th><th>Talla</th><th class="num">Cant.</th><th></th></tr>
         ${p.items.map(x => `<tr><td>${esc(x.nombre)}</td><td><b>${esc(x.talla)}</b></td><td class="num">${x.cant}</td><td>${x.disponible ? '<span class="tag tag-ok">Ya confeccionado</span>' : '<span class="tag tag-a">Confeccionar</span>'}</td></tr>`).join("")}</table>
-      <div style="margin-top:10px;font-size:14px">Valor del pedido: <b>${pesos(p.total)}</b> · El colegio le ha enviado: <b>${pesos(enviado)}</b></div>
-      <div class="aviso ${ok ? "aviso-ok" : "aviso-r"}" style="margin:10px 0 0">${ok ? "✅ <b>Pagado completo por la familia.</b> Puede entregarlo." : `⛔ <b>La familia tiene saldo pendiente con el colegio (${pesos(saldo)}).</b> No lo entregue hasta que aparezca pagado completo. El saldo se paga al colegio, nunca al proveedor.`}</div>
+      <div style="margin-top:10px;font-size:14px">El colegio le ha enviado por este pedido: <b>${pesos(enviado)}</b></div>
+      <div class="aviso ${ok ? "aviso-ok" : "aviso-r"}" style="margin:10px 0 0">${ok ? "✅ <b>Pagado completo por la familia.</b> Puede entregarlo." : `⛔ <b>La familia tiene saldo pendiente con el colegio.</b> No lo entregue hasta que aparezca pagado completo. El saldo se paga al colegio, nunca al proveedor.`}</div>
       ${p.estado === "entregado" ? `<p style="margin:10px 0 0">Entregado el ${fecha(p.entregadoEl)}${p.entregadoA ? " a " + esc(p.entregadoA) : ""}.</p>` : `
       <div class="grid" style="margin-top:10px">
         <div class="c4"><label class="f">Fecha de entrega</label><input type="date" id="fe-${esc(p.id)}" value="${esc(p.fechaEntrega || "")}" min="${GRS.hoyISO()}"></div>

@@ -1333,6 +1333,7 @@
         <div class="kpi"><div class="n" style="font-size:20px">${vivos.length}</div><div class="l">Pedidos</div></div>
         <div class="kpi"><div class="n" style="font-size:20px;color:var(--ok)">${pesos(recaudado)}</div><div class="l">Recibido de familias</div></div>
         <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(enviado)}</div><div class="l">Enviado a proveedores</div></div>
+        <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(recaudado - enviado)}</div><div class="l">Queda en el colegio (recibido − enviado)</div></div>
         <div class="kpi"><div class="n" style="font-size:20px;color:#b7791f">${pesos(porCobrar)}</div><div class="l">Saldos por cobrar a familias</div></div></div>
       <p class="ayuda">Enlace para las familias: <b>${esc(new URL("tienda.html", location.href).href.replace(/\?.*/, ""))}</b> · Proveedores: <b>${esc(new URL("proveedor.html", location.href).href.replace(/\?.*/, ""))}</b></p>
       <div class="filtros">${Object.entries(grupos).map(([k, [t, f]]) => `<button type="button" class="mini-btn" data-pf="${k}" style="${pedFiltro === k ? "background:var(--azul-suave)" : ""}">${t} (${peds.filter(f).length})</button>`).join("")}</div>
@@ -1351,7 +1352,7 @@
         <div><b>${esc(p.estudiante)}</b> · ${esc(p.grado)} · <span class="mono">${esc(p.id)}</span><br><small style="color:var(--gris)">${fecha(p.creado, true)} · ${esc(catNom(p.categoria))}${tel ? " · Tel. " + esc(tel) : ""}</small></div>
         <div><span class="pill ${p.estado === "cancelado" || p.estadoPago === "rechazado" ? "st-venc" : p.estado === "entregado" ? "st-ok" : ""}" style="${p.estadoPago === "revision" ? "background:var(--alerta-suave);color:#6b4300" : ""}">${esc(est)}</span></div></div>
       <div class="tabla-wrap"><table class="t" style="margin-top:6px"><tbody>${p.items.map(x => `<tr><td>${esc(x.nombre)}</td><td>Talla <b>${esc(x.talla)}</b></td><td style="text-align:right">× ${x.cant}</td><td style="text-align:right">${pesos(x.subtotal)}</td><td>${x.disponible ? '<span class="pill st-ok">Disponible</span>' : '<span class="pill" style="background:var(--alerta-suave);color:#6b4300">Confeccionar</span>'}</td></tr>`).join("")}</tbody></table></div>
-      <div style="margin-top:8px;font-size:14px">Total <b>${pesos(p.total)}</b> · Pagado (aprobado) <b style="color:var(--ok)">${pesos(pagado)}</b> · Saldo <b style="color:${saldo ? "var(--rojo)" : "var(--ok)"}">${pesos(saldo)}</b> · Enviado al proveedor <b>${pesos(env)}</b>
+      <div style="margin-top:8px;font-size:14px">Total <b>${pesos(p.total)}</b> · Pagado (aprobado) <b style="color:var(--ok)">${pesos(pagado)}</b> · Saldo <b style="color:${saldo ? "var(--rojo)" : "var(--ok)"}">${pesos(saldo)}</b> · Enviado al proveedor <b>${pesos(env)}</b>${env ? ` · Ganancia del colegio <b style="color:${p.total - env < 0 ? "var(--rojo)" : "var(--ok)"}">${pesos(p.total - env)}</b>` : ""}
         ${p.fechaEntrega ? ` · Entrega <b>${fecha(p.fechaEntrega)}</b>` : ""}${p.notaProveedor ? `<br><small>Nota del proveedor: ${esc(p.notaProveedor)}</small>` : ""}
         ${p.estado === "entregado" ? `<br><small>Entregado el ${fecha(p.entregadoEl, true)}${p.entregadoA ? " a " + esc(p.entregadoA) : ""}</small>` : ""}</div>
       ${(p.pagos || []).length ? `<small style="color:var(--gris)">Pagos: ${p.pagos.map(x => `${pesos(x.valor)} (${fecha(x.fecha)}${x.ref ? ", ref. " + esc(x.ref) : ""})`).join(" · ")}</small><br>` : ""}
@@ -1366,15 +1367,16 @@
       ${p.estado !== "cancelado" && p.estado !== "entregado" && pagado > 0 ? `<details style="margin-top:10px" ${p.estado === "aprobado" && !p.visibleProveedor ? "open" : ""}>
         <summary style="cursor:pointer;font-weight:800;color:var(--azul)">🚚 ${p.visibleProveedor ? "Registrar otro envío de dinero al proveedor" : "Enviar el pedido al proveedor (registrar el dinero enviado)"}</summary>
         <div class="acciones" style="margin:8px 0 0;justify-content:flex-start;align-items:end">
-          <span><label class="f" style="font-size:12px">Valor enviado</label><input type="number" min="0" id="ev-${esc(p.id)}" value="${p.visibleProveedor ? Math.max(0, p.total - env) : Math.ceil(p.total * (Number(T.minAbonoPct) || 50) / 100)}" style="width:140px"></span>
+          <span><label class="f" style="font-size:12px">Valor que se le envía *</label><input type="number" min="0" id="ev-${esc(p.id)}" placeholder="Escriba el valor" style="width:160px"></span>
           <span><label class="f" style="font-size:12px">Fecha</label><input type="date" id="ef-${esc(p.id)}" value="${GRS.hoyISO()}"></span>
           <span><label class="f" style="font-size:12px">Referencia</label><input id="er-${esc(p.id)}" style="width:140px"></span>
           <button type="button" class="btn btn-a" data-penviar="${esc(p.id)}">${p.visibleProveedor ? "Registrar envío" : "Registrar y pasar al proveedor"}</button></div>
-        <small style="color:var(--gris)">Sale de la caja como egreso «Pago a proveedores» descontado de la cuenta ${esc(catNom(p.categoria))}. Si no envía dinero ahora, escriba 0: el proveedor igual verá el pedido.</small></details>` : ""}
+        <small style="color:var(--gris)">Sale de la caja como egreso «Pago a proveedores» descontado de la cuenta ${esc(catNom(p.categoria))}. Usted decide cuánto enviar: el resto queda para el colegio, y el proveedor no ve el precio de venta. Si no envía dinero ahora, escriba 0: el proveedor igual verá el pedido.</small></details>` : ""}
       <div class="acciones" style="margin:10px 0 0;justify-content:flex-start">
         ${tel ? `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${telWa(tel)}?text=${encodeURIComponent(msg)}">📲 Avisar a la familia</a>` : ""}
         ${(p.pagos || []).length ? `<button type="button" class="btn btn-s" data-psoptodos="${esc(p.id)}">📎 Comprobantes</button>` : ""}
         ${p.estado !== "cancelado" && p.estado !== "entregado" ? `<button type="button" class="btn btn-s" data-pcancelar="${esc(p.id)}" style="color:var(--rojo)">Cancelar pedido</button>` : ""}
+        <button type="button" class="btn btn-s" data-pborrar="${esc(p.id)}" style="color:var(--rojo)">🗑 Borrar (prueba)</button>
       </div></div>`;
   }
   async function verSoportePed(p, k) {
@@ -1419,11 +1421,30 @@
       guardarPed(p, { estadoPago: "rechazado", motivoRechazo: mo }, "Pago rechazado — avísele a la familia");
     });
     $$("[data-penviar]").forEach(b => b.onclick = () => {
-      const p = P(b.dataset.penviar), id = CSS.escape(p.id), valor = Math.max(0, Math.round(Number($("#ev-" + id).value) || 0));
-      if (!confirm(valor ? `¿Registrar que el colegio le envió ${pesos(valor)} al proveedor por el pedido ${p.id}?` : `¿Pasar el pedido ${p.id} al proveedor sin registrar dinero enviado?`)) return;
+      const p = P(b.dataset.penviar), id = CSS.escape(p.id);
+      if ($("#ev-" + id).value.trim() === "") { $("#ev-" + id).focus(); return toast("Escriba el valor que le envía al proveedor (o 0)"); }
+      const valor = Math.max(0, Math.round(Number($("#ev-" + id).value) || 0));
+      if (!confirm(valor ? `¿Registrar que el colegio le envió ${pesos(valor)} al proveedor por el pedido ${p.id}?` + ((Number(p.enviadoProveedor) || 0) + valor > p.total ? "\n\n⚠️ Con este envío el proveedor recibe más de lo que paga la familia." : "") : `¿Pasar el pedido ${p.id} al proveedor sin registrar dinero enviado?`)) return;
       const envios = (p.envios || []).concat(valor ? [{ valor, fecha: $("#ef-" + id).value || GRS.hoyISO(), ref: $("#er-" + id).value.trim(), por: Store.usuario(), el: new Date().toISOString() }] : []);
       guardarPed(p, { envios, enviadoProveedor: envios.reduce((s, x) => s + x.valor, 0), visibleProveedor: true, estado: p.estado === "aprobado" ? "enviado" : p.estado },
         p.visibleProveedor ? "Envío registrado ✓" : "Pedido enviado al proveedor ✓");
+    });
+    $$("[data-pborrar]").forEach(b => b.onclick = async () => {
+      const p = P(b.dataset.pborrar);
+      const r = prompt(`Va a BORRAR DEL TODO el pedido ${p.id.split("_").pop()} de ${p.estudiante}: pagos${Number(p.pagado) ? ` (${pesos(p.pagado)})` : ""}, envíos al proveedor y comprobantes. También sale de la Caja y no se puede recuperar.\n\nÚselo solo para pruebas o pedidos hechos por error. Para un pedido real use «Cancelar pedido».\n\nEscriba BORRAR para confirmar:`);
+      if (r === null) return;
+      if (r.trim().toUpperCase() !== "BORRAR") return toast("No se borró: debe escribir BORRAR");
+      b.disabled = true;
+      try {
+        const dev = p.items.filter(x => x.reservado);
+        await Store.borrar("pedidos", p.id);
+        if (dev.length) { const ex = T.existencias;   // lo separado vuelve a existencias
+          dev.forEach(x => { ex[x.pid] = Object.assign({}, ex[x.pid], { [x.talla]: (Number((ex[x.pid] || {})[x.talla]) || 0) + x.cant }); });
+          await Store.saveTienda(T); }
+        await Store.borrarPrefijo("pedidos_docs", p.id + "_");
+        toast("Pedido borrado ✓");
+      } catch (e) { console.error(e); toast("No se pudo borrar todo: " + e.message); }
+      await cargarTienda(); pintarPedidos();
     });
     $$("[data-pcancelar]").forEach(b => b.onclick = async () => {
       const p = P(b.dataset.pcancelar), mo = prompt(`¿Cancelar el pedido ${p.id}? Escriba el motivo (la familia lo verá).` + (Number(p.pagado) ? `\n\nOjo: la familia ya pagó ${pesos(p.pagado)}; la devolución se hace por fuera.` : "")); if (!mo) return;

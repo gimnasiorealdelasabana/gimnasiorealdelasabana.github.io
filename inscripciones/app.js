@@ -312,6 +312,15 @@
       if (fs) return fs.collection(col).doc(id).delete();
       const m = coleccion.all(col); delete m[id]; coleccion.put(col, m);
     },
+    // Borra todos los documentos cuyo id empieza por el prefijo (p. ej. los comprobantes de un pedido)
+    async borrarPrefijo(col, prefijo) {
+      if (fs) {
+        const id = firebase.firestore.FieldPath.documentId();
+        const q = await fs.collection(col).where(id, ">=", prefijo).where(id, "<", prefijo + "\uf8ff").get();
+        return Promise.all(q.docs.map(d => d.ref.delete()));
+      }
+      const m = coleccion.all(col); Object.keys(m).filter(k => k.startsWith(prefijo)).forEach(k => delete m[k]); coleccion.put(col, m);
+    },
     async borrarInscripcion(codigo) {
       if (fs) return fs.collection("inscripciones").doc(codigo).delete();
       const m = local.all(); delete m[codigo]; local.put(m);

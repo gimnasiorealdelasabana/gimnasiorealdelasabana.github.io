@@ -124,10 +124,11 @@
 
   async function cargarPedidos() {
     pedidos = [];
-    for (let n = 1; n <= 40; n++) {
-      const p = await Store.doc("pedidos", codigo + "_P" + n).catch(() => null);
-      if (!p) break;
-      pedidos.push(p);
+    // de a 5: puede haber números faltantes si el colegio borró un pedido
+    for (let n = 1; n <= 60; n += 5) {
+      const l = (await Promise.all([0, 1, 2, 3, 4].map(k => Store.doc("pedidos", codigo + "_P" + (n + k))))).filter(Boolean);
+      if (!l.length) break;
+      pedidos.push(...l);
     }
   }
 
@@ -228,7 +229,7 @@
       const grupos = {};
       lineas.forEach(x => (grupos[x.categoria] = grupos[x.categoria] || []).push(x));
       const cats = Object.keys(grupos);
-      let resto = valor, n = pedidos.length;
+      let resto = valor, n = pedidos.reduce((x, p) => Math.max(x, Number(p.id.split("_P").pop()) || 0), 0);
       const ahora = new Date().toISOString(), creados = [];
       for (const [k, cat] of cats.entries()) {
         const items = grupos[cat].map(x => ({ pid: x.pid, nombre: x.nombre, talla: x.talla, cant: x.cant, precio: x.precio, subtotal: x.subtotal, disponible: x.disponible }));
