@@ -542,6 +542,14 @@
       if (!i || i.numDoc !== doc) { r.innerHTML = '<div class="aviso aviso-r">No encontramos una inscripción con ese código y documento. Verifique los datos.</div>'; return; }
       const c = document.createElement("div"); c.className = "card comprobante"; r.innerHTML = ""; r.appendChild(c);
       mostrarComprobante(i, c, false);
+      // la tienda de uniformes solo aparece con el pago de la matrícula aprobado
+      if (estadoReal(i) === "guardado") {
+        const adm = await Store.doc("matriculas_admin", i.codigo).catch(() => null);
+        if (adm && adm.pago && adm.pago.estado === "aprobado") {
+          try { localStorage.setItem("grs" + C.anio + "_ultimo", JSON.stringify({ codigo: i.codigo, doc })); } catch (e) {}
+          c.querySelector(".acciones").insertAdjacentHTML("afterbegin", `<a class="btn btn-ok" href="tienda.html${window.GRS_DEMO ? "?demo" : ""}">👕 Tienda de uniformes</a>`);
+        }
+      }
     } catch (e) { console.error(e); r.innerHTML = '<div class="aviso aviso-r">No fue posible consultar. Intente de nuevo.</div>'; }
   };
 })();

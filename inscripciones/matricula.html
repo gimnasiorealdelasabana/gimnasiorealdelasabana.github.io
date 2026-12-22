@@ -106,7 +106,11 @@
       <div><h2 style="margin:0">${esc(nombreEst(i))}</h2><div class="ayuda" style="margin:2px 0 0">${esc(i.grado)} ${C.anio} · Inscripción <b>${esc(codigo)}</b></div>
         ${puedeFoto ? `<label class="mini-btn" style="cursor:pointer;display:inline-block;margin-top:6px">📷 ${fotoSrc(i) ? "Cambiar foto" : "Subir foto"}<input type="file" id="cab-foto" accept="image/*" hidden></label>` : ""}</div>
       <button class="btn btn-s" style="margin-left:auto" id="b-salir">Salir</button></div>
-      ${puedeFoto ? `<div class="guia-foto" style="margin-top:10px">${GRS.GUIA_FOTO}</div>` : ""}</div>`;
+      ${puedeFoto ? `<div class="guia-foto" style="margin-top:10px">${GRS.GUIA_FOTO}</div>` : ""}</div>${puedeFoto && estadoPagoMat(m, a) === "aprobado" ? `
+      <div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+        <img src="tienda-img/sud-roja.jpg" alt="" style="width:90px;height:90px;object-fit:cover;border-radius:10px">
+        <div style="flex:1;min-width:180px"><h2 style="margin:0">👕 Tienda de uniformes</h2><div class="ayuda" style="margin:2px 0 0">Vea los uniformes oficiales, elija la talla, haga su pedido y siga su entrega.</div></div>
+        <a class="btn btn-p" href="tienda.html${window.GRS_DEMO ? "?demo" : ""}">Entrar a la tienda</a></div>` : ""}`;
   }
   function enlazarCab() {
     $("#b-salir").onclick = () => { location.href = location.pathname + (window.GRS_DEMO ? "?demo" : ""); };
