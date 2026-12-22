@@ -219,10 +219,12 @@
     <div class="modal-cab"><h2>👕 Tienda — uniformes y otros productos</h2><button type="button" class="x" data-cerrar>✕</button></div>
     <div class="filtros" id="tienda-tabs">
       <button type="button" class="mini-btn" data-ttab="ped">📦 Pedidos</button>
+      <button type="button" class="mini-btn" data-ttab="cont">📊 Contabilidad</button>
       <button type="button" class="mini-btn" data-ttab="cat">🏷️ Productos, precios, tallas y existencias</button>
       <button type="button" class="mini-btn" data-ttab="prov">🤝 Proveedores y ajustes</button>
     </div>
     <div id="tt-ped"></div>
+    <div id="tt-cont" hidden></div>
     <div id="tt-cat" hidden></div>
     <div id="tt-prov" hidden></div>
   </div>
@@ -1306,13 +1308,70 @@
   };
   async function cargarTienda() { T = await Store.getTienda(); peds = (await Store.todos("pedidos")).sort((a, b) => String(b.creado).localeCompare(String(a.creado))); }
   function tiendaTab(k) {
-    ["ped", "cat", "prov"].forEach(x => $("#tt-" + x).hidden = x !== k);
+    ["ped", "cont", "cat", "prov"].forEach(x => $("#tt-" + x).hidden = x !== k);
     $$("[data-ttab]").forEach(b => b.style.background = b.dataset.ttab === k ? "var(--azul-suave)" : "#fff");
+    if (k === "cont" && T) pintarContabilidad();
     if (k === "cat" && T) pintarCatalogo();
     if (k === "prov" && T) pintarProveedores();
     if (k === "ped" && T) pintarPedidos();
   }
   $$("[data-ttab]").forEach(b => b.onclick = () => tiendaTab(b.dataset.ttab));
+
+  // ---- 📊 contabilidad de la tienda ----
+  let contCat = "";
+  function pintarContabilidad() {
+    const R = p => GRS.repartoPedido(p, T), suma = (l, k) => l.reduce((s, x) => s + x.r[k], 0);
+    const enCat = peds.filter(p => !contCat || p.categoria === contCat).map(p => ({ p, r: R(p) }));
+    const conf = enCat.filter(x => x.p.estado !== "cancelado" && x.r.pagado > 0).sort((a, b) => String(a.p.creado).localeCompare(String(b.p.creado)));
+    const canc = enCat.filter(x => x.p.estado === "cancelado" && (x.r.pagado || x.r.abonado));
+    const porAprobar = enCat.filter(x => x.p.estado !== "cancelado" && !x.r.pagado).length;
+    const t = {}; ["venta", "pagado", "debeFamilia", "colegio", "proveedor", "abonado", "debeProveedor"].forEach(k => t[k] = suma(conf, k));
+    const pcts = [...new Set(conf.map(x => x.r.pct))], pc = pcts.length > 1 ? null : pcts.length ? pcts[0] : Number(T.pctColegio);
+    const lc = pc == null ? "Ganancia del colegio" : `Ganancia del colegio (${pc} %)`, lp = pc == null ? "Parte del proveedor" : `Parte del proveedor (${100 - pc} %)`;
+    const hoy = t.pagado - t.abonado, num = x => x.p.id.split("_").pop();
+    const titulo = contCat ? catNom(contCat) : T.categorias.length === 1 ? T.categorias[0].nombre : "Toda la tienda";
+    // libro: cada entrada y salida de dinero, con el saldo que va quedando
+    const libro = [];
+    conf.forEach(({ p }) => {
+      (p.pagos || []).forEach(x => libro.push({ f: x.fecha || (x.el || "").slice(0, 10), el: x.el || "", c: `Pago de la familia — ${p.estudiante} (${p.id.split("_").pop()})`, ref: x.ref || "", e: Number(x.valor) || 0, s: 0 }));
+      (p.envios || []).forEach(x => libro.push({ f: x.fecha || (x.el || "").slice(0, 10), el: x.el || "", c: `Abono al proveedor — ${p.estudiante} (${p.id.split("_").pop()})`, ref: x.ref || "", e: 0, s: Number(x.valor) || 0 }));
+    });
+    libro.sort((a, b) => a.f.localeCompare(b.f) || a.el.localeCompare(b.el));
+    let sal = 0; libro.forEach(x => x.saldo = sal += x.e - x.s);
+    const prendas = {};
+    conf.forEach(({ p, r }) => p.items.forEach(x => { const q = prendas[x.nombre] = prendas[x.nombre] || { c: 0, v: 0, pr: 0 }; q.c += Number(x.cant); q.v += Number(x.precio) * Number(x.cant); q.pr += r.parte(x); }));
+    const der = 'style="text-align:right;white-space:nowrap"', nn = v => `<td ${der}>${pesos(v)}</td>`, cab = l => `<thead><tr>${l.map(([x, d]) => `<th ${d ? 'style="text-align:right"' : ""}>${x}</th>`).join("")}</tr></thead>`;
+    const fila = (a, v, f) => `<tr><td>${f ? `<strong>${a}</strong>` : a}</td><td ${der}>${f ? `<strong>${pesos(v)}</strong>` : pesos(v)}</td></tr>`;
+    const resumen = `
+      <h3>1. Lo que pagan las familias</h3><table class="t"><tbody>${fila("Total vendido (precio de venta)", t.venta)}${fila("Ya pagaron al colegio", t.pagado)}${fila("Las familias deben", t.debeFamilia, 1)}</tbody></table>
+      <h3>2. Cómo se reparte lo vendido</h3><table class="t"><tbody>${fila(lc, t.colegio, 1)}${fila(lp, t.proveedor, 1)}</tbody></table>
+      <h3>3. Cuenta con el proveedor</h3><table class="t"><tbody>${fila("Le corresponde", t.proveedor)}${fila("El colegio ya le abonó", t.abonado)}${fila(t.debeProveedor < 0 ? "Se le abonó de más" : "El colegio le debe", Math.abs(t.debeProveedor), 1)}</tbody></table>
+      <h3>4. Dinero que hay hoy en el colegio</h3><table class="t"><tbody>${fila("Ya pagaron las familias", t.pagado)}${fila("Menos: abonado al proveedor", -t.abonado)}${fila("Dinero en el colegio hoy", hoy, 1)}${fila("Más: lo que deben las familias", t.debeFamilia)}${fila("Menos: lo que se le debe al proveedor", -t.debeProveedor)}${fila("Queda limpio para el colegio", hoy + t.debeFamilia - t.debeProveedor, 1)}</tbody></table>`;
+    const tPed = `<table class="t">${cab([["Pedido"], ["Fecha"], ["Estudiante"], ["Venta", 1], ["Pagó", 1], ["Debe familia", 1], ["Colegio", 1], ["Proveedor", 1], ["Abonado", 1], ["Se le debe", 1], ["Estado"]])}<tbody>
+      ${conf.map(x => `<tr><td>${num(x)}</td><td style="white-space:nowrap">${fecha(x.p.creado)}</td><td>${esc(x.p.estudiante)}</td>${nn(x.r.venta)}${nn(x.r.pagado)}${nn(x.r.debeFamilia)}${nn(x.r.colegio)}${nn(x.r.proveedor)}${nn(x.r.abonado)}${nn(x.r.debeProveedor)}<td>${esc(PE[x.p.estado] || x.p.estado)}</td></tr>`).join("")}
+      <tr style="background:var(--azul-suave);font-weight:800"><td colspan="3">TOTAL</td>${nn(t.venta)}${nn(t.pagado)}${nn(t.debeFamilia)}${nn(t.colegio)}${nn(t.proveedor)}${nn(t.abonado)}${nn(t.debeProveedor)}<td></td></tr></tbody></table>`;
+    const tLib = `<table class="t">${cab([["Fecha"], ["Concepto"], ["Ref."], ["Entra", 1], ["Sale", 1], ["Saldo", 1]])}<tbody>${libro.map(x => `<tr><td style="white-space:nowrap">${fecha(x.f)}</td><td>${esc(x.c)}</td><td>${esc(x.ref)}</td><td ${der}>${x.e ? pesos(x.e) : ""}</td><td ${der}>${x.s ? pesos(x.s) : ""}</td>${nn(x.saldo)}</tr>`).join("")}</tbody></table>`;
+    const tPre = `<table class="t">${cab([["Prenda"], ["Cant.", 1], ["Venta", 1], ["Colegio", 1], ["Proveedor", 1]])}<tbody>${Object.entries(prendas).sort().map(([k, q]) => `<tr><td>${esc(k)}</td><td ${der}>${q.c}</td>${nn(q.v)}${nn(q.v - q.pr)}${nn(q.pr)}</tr>`).join("")}</tbody></table>`;
+    const tCan = canc.length ? `<h3>Pedidos cancelados con dinero</h3><p class="ayuda">No se suman en las cuentas de arriba, pero sus movimientos sí están en la Caja. Aclare con la familia o el proveedor si hay devolución.</p><table class="t">${cab([["Pedido"], ["Estudiante"], ["Pagó la familia", 1], ["Abonado al proveedor", 1]])}<tbody>${canc.map(x => `<tr><td>${num(x)}</td><td>${esc(x.p.estudiante)}</td>${nn(x.r.pagado)}${nn(x.r.abonado)}</tr>`).join("")}</tbody></table>` : "";
+    const tablas = conf.length ? `<h3>Detalle por pedido</h3><div class="tabla-wrap">${tPed}</div><h3>Libro de movimientos</h3><div class="tabla-wrap">${tLib}</div><h3>Ventas por prenda</h3><div class="tabla-wrap">${tPre}</div>` : "";
+    $("#tt-cont").innerHTML = `<div class="filtros" style="align-items:center">
+        ${T.categorias.length > 1 ? `<select id="cont-cat" style="max-width:260px"><option value="">Toda la tienda</option>${T.categorias.map(c => `<option value="${esc(c.id)}" ${c.id === contCat ? "selected" : ""}>${esc(c.nombre)}</option>`).join("")}</select>` : `<b style="font-size:18px">Contabilidad: ${esc(titulo)}</b>`}
+        <button type="button" class="mini-btn" id="cont-imp">🖨️ Imprimir / PDF</button><button type="button" class="mini-btn" id="cont-csv">⬇️ Excel (CSV)</button></div>
+      <p class="ayuda">Cuenta los pedidos con al menos un pago aprobado.${porAprobar ? ` Hay ${porAprobar} pedido(s) sin pago aprobado que aún no se cuentan.` : ""}</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:0 22px" id="cont-res">${resumen.split("<h3>").slice(1).map(x => `<div><h3>${x}</div>`).join("")}</div>${tablas}${tCan}`;
+    $$("#tt-cont h3").forEach(h => h.style.cssText = "margin:16px 0 4px;color:var(--azul)");
+    if ($("#cont-cat")) $("#cont-cat").onchange = ev => { contCat = ev.target.value; pintarContabilidad(); };
+    $("#cont-imp").onclick = () => GRS.imprimir(`<div class="hoja"><div class="enc"><img src="logo.jpeg" alt=""><div><h1>Contabilidad: ${esc(titulo)}</h1><p>Colegio Gimnasio Real de la Sabana · ${C.anio}</p></div><div class="estado-imp">${fecha(GRS.hoyISO())}</div></div>${resumen}${tablas}${tCan}</div>`);
+    $("#cont-csv").onclick = () => {
+      const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""').replace(/^([=+@])/, "'$1")}"`, L = [];
+      L.push(["DETALLE POR PEDIDO"], ["Pedido", "Fecha", "Estudiante", "Grado", "Venta", "Pagó la familia", "Debe la familia", "% colegio", "Colegio", "Proveedor", "Abonado al proveedor", "Se le debe al proveedor", "Estado"]);
+      conf.forEach(x => L.push([x.p.id, String(x.p.creado).slice(0, 10), x.p.estudiante, x.p.grado, x.r.venta, x.r.pagado, x.r.debeFamilia, x.r.pct, x.r.colegio, x.r.proveedor, x.r.abonado, x.r.debeProveedor, PE[x.p.estado] || x.p.estado]));
+      L.push(["TOTAL", "", "", "", t.venta, t.pagado, t.debeFamilia, "", t.colegio, t.proveedor, t.abonado, t.debeProveedor, ""], [], ["LIBRO DE MOVIMIENTOS"], ["Fecha", "Concepto", "Referencia", "Entra", "Sale", "Saldo"]);
+      libro.forEach(x => L.push([x.f, x.c, x.ref, x.e, x.s, x.saldo]));
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = `contabilidad-${slug(titulo)}-${GRS.hoyISO()}.csv`; a.click();
+    };
+  }
 
   // ---- pedidos ----
   const saldoPed = p => Math.max(0, Number(p.total) - (Number(p.pagado) || 0));
@@ -1327,13 +1386,15 @@
     };
     const vivos = peds.filter(p => p.estado !== "cancelado");
     const recaudado = vivos.reduce((s, p) => s + (Number(p.pagado) || 0), 0), enviado = vivos.reduce((s, p) => s + (Number(p.enviadoProveedor) || 0), 0);
+    const debeProv = vivos.filter(p => Number(p.pagado) > 0).reduce((s, p) => s + GRS.repartoPedido(p, T).debeProveedor, 0), ganancia = vivos.filter(p => Number(p.pagado) > 0).reduce((s, p) => s + GRS.repartoPedido(p, T).colegio, 0);
     const porCobrar = vivos.filter(p => Number(p.pagado) > 0).reduce((s, p) => s + saldoPed(p), 0);
     const lst = peds.filter(grupos[pedFiltro][1]);
     $("#tt-ped").innerHTML = `<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
         <div class="kpi"><div class="n" style="font-size:20px">${vivos.length}</div><div class="l">Pedidos</div></div>
         <div class="kpi"><div class="n" style="font-size:20px;color:var(--ok)">${pesos(recaudado)}</div><div class="l">Recibido de familias</div></div>
-        <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(enviado)}</div><div class="l">Enviado a proveedores</div></div>
-        <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(recaudado - enviado)}</div><div class="l">Queda en el colegio (recibido − enviado)</div></div>
+        <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(enviado)}</div><div class="l">Abonado al proveedor</div></div>
+        <div class="kpi"><div class="n" style="font-size:20px;color:var(--rojo)">${pesos(debeProv)}</div><div class="l">Se le debe al proveedor</div></div>
+        <div class="kpi"><div class="n" style="font-size:20px;color:var(--azul)">${pesos(ganancia)}</div><div class="l">Ganancia del colegio</div></div>
         <div class="kpi"><div class="n" style="font-size:20px;color:#b7791f">${pesos(porCobrar)}</div><div class="l">Saldos por cobrar a familias</div></div></div>
       <p class="ayuda">Enlace para las familias: <b>${esc(new URL("tienda.html", location.href).href.replace(/\?.*/, ""))}</b> · Proveedores: <b>${esc(new URL("proveedor.html", location.href).href.replace(/\?.*/, ""))}</b></p>
       <div class="filtros">${Object.entries(grupos).map(([k, [t, f]]) => `<button type="button" class="mini-btn" data-pf="${k}" style="${pedFiltro === k ? "background:var(--azul-suave)" : ""}">${t} (${peds.filter(f).length})</button>`).join("")}</div>
@@ -1342,7 +1403,7 @@
     enlazarPedidosAdm();
   }
   function tarjetaPedido(p) {
-    const pagado = Number(p.pagado) || 0, saldo = saldoPed(p), env = Number(p.enviadoProveedor) || 0;
+    const pagado = Number(p.pagado) || 0, saldo = saldoPed(p), env = Number(p.enviadoProveedor) || 0, rp = GRS.repartoPedido(p, T);
     const ins = lista.find(x => x.codigo === p.codigo), tel = p.tel || (ins && ins.acuTel) || "";
     const est = p.estadoPago === "revision" ? "Pago en revisión" : p.estadoPago === "rechazado" ? "Pago rechazado" : PE[p.estado] || p.estado;
     const msg = `Hola, le escribe el Colegio Gimnasio Real de la Sabana sobre el pedido de uniformes ${p.id.split("_").pop()} de ${p.estudiante}: ${est}.` +
@@ -1352,11 +1413,12 @@
         <div><b>${esc(p.estudiante)}</b> · ${esc(p.grado)} · <span class="mono">${esc(p.id)}</span><br><small style="color:var(--gris)">${fecha(p.creado, true)} · ${esc(catNom(p.categoria))}${tel ? " · Tel. " + esc(tel) : ""}</small></div>
         <div><span class="pill ${p.estado === "cancelado" || p.estadoPago === "rechazado" ? "st-venc" : p.estado === "entregado" ? "st-ok" : ""}" style="${p.estadoPago === "revision" ? "background:var(--alerta-suave);color:#6b4300" : ""}">${esc(est)}</span></div></div>
       <div class="tabla-wrap"><table class="t" style="margin-top:6px"><tbody>${p.items.map(x => `<tr><td>${esc(x.nombre)}</td><td>Talla <b>${esc(x.talla)}</b></td><td style="text-align:right">× ${x.cant}</td><td style="text-align:right">${pesos(x.subtotal)}</td><td>${x.disponible ? '<span class="pill st-ok">Disponible</span>' : '<span class="pill" style="background:var(--alerta-suave);color:#6b4300">Confeccionar</span>'}</td></tr>`).join("")}</tbody></table></div>
-      <div style="margin-top:8px;font-size:14px">Total <b>${pesos(p.total)}</b> · Pagado (aprobado) <b style="color:var(--ok)">${pesos(pagado)}</b> · Saldo <b style="color:${saldo ? "var(--rojo)" : "var(--ok)"}">${pesos(saldo)}</b> · Enviado al proveedor <b>${pesos(env)}</b>${env ? ` · Ganancia del colegio <b style="color:${p.total - env < 0 ? "var(--rojo)" : "var(--ok)"}">${pesos(p.total - env)}</b>` : ""}
+      <div style="margin-top:8px;font-size:14px">Total <b>${pesos(p.total)}</b> · Pagado (aprobado) <b style="color:var(--ok)">${pesos(pagado)}</b> · Saldo <b style="color:${saldo ? "var(--rojo)" : "var(--ok)"}">${pesos(saldo)}</b>
+        <br>Colegio (${rp.pct} %) <b style="color:var(--azul)">${pesos(rp.colegio)}</b> · Proveedor (${100 - rp.pct} %) <b>${pesos(rp.proveedor)}</b> · Abonado al proveedor <b>${pesos(env)}</b>${p.estado === "cancelado" ? "" : ` · ${rp.debeProveedor < 0 ? "Abonado de más" : "Se le debe"} <b style="color:${rp.debeProveedor ? "var(--rojo)" : "var(--ok)"}">${pesos(Math.abs(rp.debeProveedor))}</b>`}
         ${p.fechaEntrega ? ` · Entrega <b>${fecha(p.fechaEntrega)}</b>` : ""}${p.notaProveedor ? `<br><small>Nota del proveedor: ${esc(p.notaProveedor)}</small>` : ""}
         ${p.estado === "entregado" ? `<br><small>Entregado el ${fecha(p.entregadoEl, true)}${p.entregadoA ? " a " + esc(p.entregadoA) : ""}</small>` : ""}</div>
       ${(p.pagos || []).length ? `<small style="color:var(--gris)">Pagos: ${p.pagos.map(x => `${pesos(x.valor)} (${fecha(x.fecha)}${x.ref ? ", ref. " + esc(x.ref) : ""})`).join(" · ")}</small><br>` : ""}
-      ${(p.envios || []).length ? `<small style="color:var(--gris)">Envíos al proveedor: ${p.envios.map(x => `${pesos(x.valor)} (${fecha(x.fecha)}${x.ref ? ", ref. " + esc(x.ref) : ""})`).join(" · ")}</small>` : ""}
+      ${(p.envios || []).length ? `<small style="color:var(--gris)">Abonos al proveedor: ${p.envios.map(x => `${pesos(x.valor)} (${fecha(x.fecha)}${x.ref ? ", ref. " + esc(x.ref) : ""})`).join(" · ")}</small>` : ""}
       ${p.estadoPago === "revision" ? `<div class="aviso aviso-a" style="margin:10px 0 0">💵 La familia reporta <b>${pesos(p.abono.valor)}</b> el ${fecha(p.abono.fecha)}${p.abono.ref ? " (ref. " + esc(p.abono.ref) + ")" : ""}.
         ${!pagado && p.abono.valor < (p.minAbono || 0) ? `<b style="color:var(--rojo)">Es menos del abono mínimo (${pesos(p.minAbono)}).</b>` : ""}
         <div class="acciones" style="margin:8px 0 0;justify-content:flex-start;align-items:end">
@@ -1364,14 +1426,14 @@
           <span><label class="f" style="font-size:12px">Valor recibido</label><input type="number" min="1" value="${p.abono.valor}" id="pv-${esc(p.id)}" style="width:140px"></span>
           <button type="button" class="btn btn-ok" data-paprobar="${esc(p.id)}">✓ Aprobar pago</button>
           <button type="button" class="btn btn-s" data-prechazar="${esc(p.id)}" style="color:var(--rojo)">Rechazar</button></div></div>` : ""}
-      ${p.estado !== "cancelado" && p.estado !== "entregado" && pagado > 0 ? `<details style="margin-top:10px" ${p.estado === "aprobado" && !p.visibleProveedor ? "open" : ""}>
-        <summary style="cursor:pointer;font-weight:800;color:var(--azul)">🚚 ${p.visibleProveedor ? "Registrar otro envío de dinero al proveedor" : "Enviar el pedido al proveedor (registrar el dinero enviado)"}</summary>
+      ${p.estado !== "cancelado" && pagado > 0 && (!p.visibleProveedor || rp.debeProveedor > 0) ? `<details style="margin-top:10px" ${p.estado === "aprobado" && !p.visibleProveedor ? "open" : ""}>
+        <summary style="cursor:pointer;font-weight:800;color:var(--azul)">🚚 ${p.visibleProveedor ? `Registrar otro abono al proveedor (se le deben ${pesos(rp.debeProveedor)})` : "Pasar el pedido al proveedor (registrar el abono)"}</summary>
         <div class="acciones" style="margin:8px 0 0;justify-content:flex-start;align-items:end">
-          <span><label class="f" style="font-size:12px">Valor que se le envía *</label><input type="number" min="0" id="ev-${esc(p.id)}" placeholder="Escriba el valor" style="width:160px"></span>
+          <span><label class="f" style="font-size:12px">Valor del abono * (máx. ${pesos(Math.max(0, rp.debeProveedor))})</label><input type="number" min="0" id="ev-${esc(p.id)}" placeholder="Escriba el valor" style="width:160px"></span>
           <span><label class="f" style="font-size:12px">Fecha</label><input type="date" id="ef-${esc(p.id)}" value="${GRS.hoyISO()}"></span>
           <span><label class="f" style="font-size:12px">Referencia</label><input id="er-${esc(p.id)}" style="width:140px"></span>
-          <button type="button" class="btn btn-a" data-penviar="${esc(p.id)}">${p.visibleProveedor ? "Registrar envío" : "Registrar y pasar al proveedor"}</button></div>
-        <small style="color:var(--gris)">Sale de la caja como egreso «Pago a proveedores» descontado de la cuenta ${esc(catNom(p.categoria))}. Usted decide cuánto enviar: el resto queda para el colegio, y el proveedor no ve el precio de venta. Si no envía dinero ahora, escriba 0: el proveedor igual verá el pedido.</small></details>` : ""}
+          <button type="button" class="btn btn-a" data-penviar="${esc(p.id)}">${p.visibleProveedor ? "Registrar abono" : "Registrar y pasar al proveedor"}</button></div>
+        <small style="color:var(--gris)">Sale de la caja como egreso «Pago a proveedores» descontado de la cuenta ${esc(catNom(p.categoria))}. El proveedor ve su parte, los abonos y lo que se le debe, pero no el precio de venta. Si no abona ahora, escriba 0: el proveedor igual verá el pedido.</small></details>` : ""}
       <div class="acciones" style="margin:10px 0 0;justify-content:flex-start">
         ${tel ? `<a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${telWa(tel)}?text=${encodeURIComponent(msg)}">📲 Avisar a la familia</a>` : ""}
         ${(p.pagos || []).length ? `<button type="button" class="btn btn-s" data-psoptodos="${esc(p.id)}">📎 Comprobantes</button>` : ""}
@@ -1405,6 +1467,7 @@
       if (!confirm(av)) return;
       const pagos = (p.pagos || []).concat([{ valor, fecha: p.abono.fecha, ref: p.abono.ref || "", soporte: p.abono.soporte, aprobadoPor: Store.usuario(), el: new Date().toISOString() }]);
       const patch = { pagos, pagado: (Number(p.pagado) || 0) + valor, estadoPago: "aprobado", motivoRechazo: null, total: calc, totalVerificado: true };
+      if (p.pctColegio == null) patch.pctColegio = GRS.repartoPedido(p, T).pct;   // el reparto queda fijo para este pedido
       if (primero && p.estado === "nuevo") {
         patch.estado = "aprobado";
         // separa del inventario lo que estaba disponible
@@ -1422,12 +1485,14 @@
     });
     $$("[data-penviar]").forEach(b => b.onclick = () => {
       const p = P(b.dataset.penviar), id = CSS.escape(p.id);
-      if ($("#ev-" + id).value.trim() === "") { $("#ev-" + id).focus(); return toast("Escriba el valor que le envía al proveedor (o 0)"); }
+      if ($("#ev-" + id).value.trim() === "") { $("#ev-" + id).focus(); return toast("Escriba el valor del abono al proveedor (o 0)"); }
+      const rp = GRS.repartoPedido(p, T);
       const valor = Math.max(0, Math.round(Number($("#ev-" + id).value) || 0));
-      if (!confirm(valor ? `¿Registrar que el colegio le envió ${pesos(valor)} al proveedor por el pedido ${p.id}?` + ((Number(p.enviadoProveedor) || 0) + valor > p.total ? "\n\n⚠️ Con este envío el proveedor recibe más de lo que paga la familia." : "") : `¿Pasar el pedido ${p.id} al proveedor sin registrar dinero enviado?`)) return;
+      if (valor > Math.max(0, rp.debeProveedor)) return toast(`Al proveedor solo se le deben ${pesos(Math.max(0, rp.debeProveedor))} de este pedido`);
+      if (!confirm(valor ? `¿Registrar un abono de ${pesos(valor)} al proveedor por el pedido ${p.id}?\n\nLe corresponde: ${pesos(rp.proveedor)}\nYa abonado: ${pesos(rp.abonado)}\nDespués de este abono se le deben: ${pesos(rp.debeProveedor - valor)}` : `¿Pasar el pedido ${p.id} al proveedor sin registrar dinero enviado?`)) return;
       const envios = (p.envios || []).concat(valor ? [{ valor, fecha: $("#ef-" + id).value || GRS.hoyISO(), ref: $("#er-" + id).value.trim(), por: Store.usuario(), el: new Date().toISOString() }] : []);
-      guardarPed(p, { envios, enviadoProveedor: envios.reduce((s, x) => s + x.valor, 0), visibleProveedor: true, estado: p.estado === "aprobado" ? "enviado" : p.estado },
-        p.visibleProveedor ? "Envío registrado ✓" : "Pedido enviado al proveedor ✓");
+      guardarPed(p, { pctColegio: rp.pct, envios, enviadoProveedor: envios.reduce((s, x) => s + x.valor, 0), visibleProveedor: true, estado: p.estado === "aprobado" ? "enviado" : p.estado },
+        p.visibleProveedor ? "Abono registrado ✓" : "Pedido enviado al proveedor ✓");
     });
     $$("[data-pborrar]").forEach(b => b.onclick = async () => {
       const p = P(b.dataset.pborrar);
@@ -1460,7 +1525,7 @@
   function pintarCatalogo() {
     const ops = (lst, v) => lst.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("");
     $("#tt-cat").innerHTML = `<p class="ayuda">Los padres solo ven los productos <b>activos y con precio</b>. Las tallas se escriben separadas por coma. En <b>Existencias</b> coloque las prendas que el proveedor ya tiene confeccionadas, por talla: así el padre ve «Disponible» o «Por confeccionar».</p>
-      <div class="tabla-wrap"><table class="t" id="tc"><thead><tr><th>Foto</th><th>Producto</th><th>Precio</th><th>Tallas</th><th>Para</th><th>Activo</th><th></th></tr></thead><tbody>
+      <div class="tabla-wrap"><table class="t" id="tc"><thead><tr><th>Foto</th><th>Producto</th><th>Precio de venta</th><th>Tallas</th><th>Para</th><th>Activo</th><th></th></tr></thead><tbody>
       ${T.productos.map((p, n) => `<tr data-pn="${n}">
         <td style="width:84px"><label style="cursor:pointer;display:block;text-align:center"><img data-fimg="${esc(p.id)}" alt="" src="tienda-img/${esc(p.id)}.jpg" onerror="this.removeAttribute('src')" style="width:64px;height:64px;object-fit:cover;border-radius:8px;background:#f4f6fa;display:block;margin:auto">
           <small style="color:var(--azul)">Cambiar</small><input type="file" accept="image/*" data-foto="${n}" hidden></label></td>
@@ -1469,7 +1534,7 @@
           <select data-k="categoria">${ops(T.categorias.map(c => [c.id, c.nombre]), p.categoria)}</select></div>
           <input data-k="incluye" value="${esc(p.incluye || "")}" placeholder="Incluye (para conjuntos)" style="margin-top:4px">
           <input data-k="descripcion" value="${esc(p.descripcion || "")}" placeholder="Descripción (opcional)" style="margin-top:4px"></td>
-        <td><input data-k="precio" type="number" min="0" step="1" value="${Number(p.precio) || 0}" style="width:120px"></td>
+        <td><input data-k="precio" type="number" min="0" step="1" value="${Number(p.precio) || 0}" style="width:120px"><div class="ayuda" data-reparto style="font-size:12px;margin:4px 0 0;white-space:nowrap"></div></td>
         <td><input data-k="tallas" value="${esc((p.tallas || []).join(", "))}" style="min-width:150px">
           <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--azul);font-size:13px;font-weight:700">Existencias (${(p.tallas || []).reduce((s, t) => s + (Number((T.existencias[p.id] || {})[t]) || 0), 0)})</summary>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px">${(p.tallas || []).map(t => `<label style="font-size:12px">${esc(t)}<input type="number" min="0" data-ex="${esc(t)}" value="${Number((T.existencias[p.id] || {})[t]) || 0}" style="padding:5px"></label>`).join("")}</div></details></td>
@@ -1479,6 +1544,10 @@
       </tbody></table></div>
       <div class="acciones"><button type="button" class="btn btn-s" id="tc-add">➕ Agregar producto</button><button type="button" class="btn btn-p" id="tc-save">Guardar productos y existencias</button></div>`;
     T.productos.forEach(p => Store.doc("config", "tiendafoto_" + p.id).then(f => { const im = $(`[data-fimg="${CSS.escape(p.id)}"]`); if (im && f && f.data) im.src = f.data; }).catch(() => {}));
+    $$("#tc [data-k=precio]").forEach(inp => {   // muestra el reparto mientras se escribe el precio de venta
+      const pinta = () => { const v = Math.max(0, Math.round(Number(inp.value) || 0)), r = GRS.repartoPedido({ items: [{ precio: v, cant: 1 }] }, T);
+        inp.parentElement.querySelector("[data-reparto]").innerHTML = v ? `Colegio ${r.pct} %: <b>${pesos(r.colegio)}</b><br>Proveedor: <b>${pesos(r.proveedor)}</b>` : ""; };
+      inp.oninput = pinta; pinta(); });
     const leer = () => {   // pasa lo escrito en la tabla a T
       $$("#tc tr[data-pn]").forEach(tr => {
         const p = T.productos[Number(tr.dataset.pn)];
@@ -1513,6 +1582,7 @@
       <div class="c6"><h3 style="margin:0 0 8px;color:var(--azul)">Ajustes de la tienda</h3>
         <form id="fta"><div class="grid">
           <div class="c6"><label class="f">Abono mínimo (%)</label><input name="minAbonoPct" type="number" min="1" max="100" value="${Number(T.minAbonoPct) || 50}"></div>
+          <div class="c6"><label class="f">Ganancia del colegio (%)</label><input name="pctColegio" type="number" min="0" max="100" value="${T.pctColegio != null ? Number(T.pctColegio) : 20}"></div>
           <div class="c6"><label class="f">Días aprox. de confección</label><input name="diasConfeccion" type="number" min="1" value="${Number(T.diasConfeccion) || 20}"></div>
           <div class="c12"><label class="f">Cuenta para transferencias (la ven los padres)</label><textarea name="mediosPago" rows="3" placeholder="Ej.: Cuenta de ahorros Banco X N.° … a nombre de …">${esc(T.mediosPago || "")}</textarea></div>
           <div class="c12"><label class="f">Categorías (una por línea; cada una puede tener su proveedor)</label><textarea name="categorias" rows="4">${esc(T.categorias.map(c => c.nombre).join("\n"))}</textarea></div>
@@ -1531,7 +1601,7 @@
         <p class="ayuda" style="margin-top:8px">El proveedor entra en <b>${esc(new URL("proveedor.html", location.href).href.replace(/\?.*/, ""))}</b> con ese correo y contraseña. Solo ve los pedidos de sus categorías que el colegio ya le pasó.</p></div></div>`;
     $("#fta").onsubmit = async ev => {
       ev.preventDefault(); const f = ev.target;
-      T.minAbonoPct = Math.min(100, Math.max(1, Number(f.minAbonoPct.value) || 50)); T.diasConfeccion = Math.max(1, Number(f.diasConfeccion.value) || 20); T.mediosPago = f.mediosPago.value.trim();
+      T.minAbonoPct = Math.min(100, Math.max(1, Number(f.minAbonoPct.value) || 50)); T.pctColegio = f.pctColegio.value === "" ? 20 : Math.min(100, Math.max(0, Number(f.pctColegio.value) || 0)); T.diasConfeccion = Math.max(1, Number(f.diasConfeccion.value) || 20); T.mediosPago = f.mediosPago.value.trim();
       const nombres = f.categorias.value.split("\n").map(x => x.trim()).filter(Boolean);
       if (!nombres.length) return toast("Debe haber al menos una categoría");
       T.categorias = nombres.map(n => (T.categorias.find(c => c.nombre === n) || { id: slug(n), nombre: n }));

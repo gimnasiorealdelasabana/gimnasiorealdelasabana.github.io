@@ -46,7 +46,7 @@
   const TALLAS_BASE = ["4", "6", "8", "10", "12", "14", "16", "S", "M"];
   const prod = (id, nombre, tipo, extra) => Object.assign({ id, categoria: "uniformes", nombre, tipo, precio: 0, tallas: TALLAS_BASE.slice(), aplica: "todos", activo: true, incluye: "", descripcion: "" }, extra || {});
   const TIENDA_BASE = {
-    minAbonoPct: 50, diasConfeccion: 20, mediosPago: "",
+    minAbonoPct: 50, pctColegio: 20, diasConfeccion: 20, mediosPago: "",
     categorias: [{ id: "uniformes", nombre: "Uniformes" }],
     productos: [
       prod("sud-roja", "Sudadera roja completa (deportiva)", "conjunto", { incluye: "Chaqueta, pantalón, camiseta y pantaloneta" }),
@@ -636,6 +636,16 @@
       <div class="firmas"><div>ESTUDIANTE</div><div>MADRE / PADRE</div><div>ACUDIENTE</div><div>RECTORA</div></div>
     </div>`;
   }
+  // Reparto de un pedido: el colegio gana un % del precio de venta y el resto es del proveedor.
+  // Cada pedido guarda su porcentaje al aprobarse; así un cambio posterior no altera las cuentas viejas.
+  function repartoPedido(p, T) {
+    const n = v => Number(v) || 0;
+    const pct = p.pctColegio != null ? n(p.pctColegio) : T && T.pctColegio != null ? n(T.pctColegio) : 20;
+    const parte = x => Math.round(n(x.precio) * n(x.cant) * (100 - pct) / 100);
+    const venta = (p.items || []).reduce((s, x) => s + n(x.precio) * n(x.cant), 0), proveedor = (p.items || []).reduce((s, x) => s + parte(x), 0);
+    const abonado = (p.envios || []).reduce((s, x) => s + n(x.valor), 0), pagado = n(p.pagado);
+    return { pct, parte, venta, proveedor, colegio: venta - proveedor, pagado, debeFamilia: venta - pagado, abonado, debeProveedor: proveedor - abonado };
+  }
   function imprimir(html) {
     let z = document.getElementById("imprimir");
     if (!z) { z = document.createElement("div"); z.id = "imprimir"; document.body.appendChild(z); }
@@ -644,6 +654,6 @@
     if (img && !img.complete) img.onload = () => window.print(); else window.print();
   }
 
-  window.GRS = { C, GRADOS, ESTADOS, Store, esc, pesos, fecha, edad, nombreEst, estadoReal, telWa, hoja, imprimir, hoyISO, valorPara, TIPOS, fotoReducida, fotoSrc,
+  window.GRS = { repartoPedido, C, GRADOS, ESTADOS, Store, esc, pesos, fecha, edad, nombreEst, estadoReal, telWa, hoja, imprimir, hoyISO, valorPara, TIPOS, fotoReducida, fotoSrc,
     utilesId, pdfComoDato, abrirPdf, GUIA_FOTO, fotoFamilia, continuidadAbierta, fechaLarga, docAplica, APLICA_DOC, viviendaDe, MESES, DESC_ANUAL, TIENDA_BASE, PEDIDO_ESTADO, PREESCOLAR, nivelDe, cobrosPara, calcFactura, estadoPagoMat, estadoFolio, enLetras, archivoReducido, verArchivo, hoyLargo, DEMO_Q };
 })();

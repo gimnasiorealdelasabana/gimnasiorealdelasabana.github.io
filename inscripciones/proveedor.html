@@ -91,6 +91,17 @@
   const catNombre = id => (T.categorias.find(c => c.id === id) || { nombre: id }).nombre;
   const pagadoCompleto = p => p.totalVerificado && (Number(p.pagado) || 0) >= Number(p.total);
 
+  const RP = p => GRS.repartoPedido(p, T);
+  // cuenta del proveedor: su parte, lo abonado por el colegio y lo que se le debe
+  function cuentaHTML() {
+    const viv = pedidos.filter(p => p.estado !== "cancelado"), s = k => viv.reduce((x, p) => x + RP(p)[k], 0), debe = s("debeProveedor");
+    const ab = viv.flatMap(p => (p.envios || []).map(x => ({ p, x }))).sort((a, b) => String(b.x.fecha).localeCompare(String(a.x.fecha)));
+    const canc = pedidos.filter(p => p.estado === "cancelado").reduce((x, p) => x + RP(p).abonado, 0);
+    return `<div class="card"><h2>💰 Mi cuenta con el colegio</h2>
+      <div class="resumen"><div><b>${pesos(s("proveedor"))}</b>Me corresponde</div><div><b>${pesos(s("abonado"))}</b>El colegio me ha abonado</div><div><b style="color:${debe > 0 ? "var(--rojo)" : "var(--ok)"}">${pesos(Math.abs(debe))}</b>${debe < 0 ? "Abonado de más" : "El colegio me debe"}</div></div>
+      ${canc ? `<p class="ayuda">Además hay ${pesos(canc)} abonados en pedidos cancelados; aclárelos con el colegio.</p>` : ""}
+      ${ab.length ? `<details><summary style="cursor:pointer;font-weight:800;color:var(--azul)">Ver abonos recibidos (${ab.length})</summary><table class="tt"><tr><th>Fecha</th><th>Pedido</th><th>Ref.</th><th class="num">Valor</th></tr>${ab.map(({ p, x }) => `<tr><td>${fecha(x.fecha)}</td><td>${esc(p.id.split("_").pop())} · ${esc(p.estudiante)}</td><td>${esc(x.ref || "")}</td><td class="num">${pesos(x.valor)}</td></tr>`).join("")}</table></details>` : ""}</div>`;
+  }
   function pintar() {
     const grupos = { pendientes: p => ["enviado", "aprobado"].includes(p.estado), confeccion: p => p.estado === "confeccion", listo: p => p.estado === "listo", entregado: p => p.estado === "entregado", todos: p => p.estado !== "cancelado" };
     const cuenta = k => pedidos.filter(grupos[k]).length;
@@ -104,6 +115,7 @@
       <div class="resumen">
         <div><b>${cuenta("pendientes")}</b>Nuevos (poner fecha)</div><div><b>${cuenta("confeccion")}</b>En confección</div>
         <div><b>${cuenta("listo")}</b>Listos para recoger</div><div><b>${cuenta("entregado")}</b>Entregados</div></div>
+      ${cuentaHTML()}
       ${Object.keys(porHacer).length ? `<div class="card"><h2>🧵 Prendas por confeccionar</h2><table class="tt">${Object.entries(porHacer).sort().map(([k, n]) => `<tr><td>${esc(k)}</td><td class="num"><b>${n}</b></td></tr>`).join("")}</table></div>` : ""}
       <div class="card"><div class="filtros">${[["pendientes", "Nuevos"], ["confeccion", "En confección"], ["listo", "Listos"], ["entregado", "Entregados"], ["todos", "Todos"]].map(([k, t]) => `<button data-f="${k}" class="${filtro === k ? "on" : ""}">${t} (${cuenta(k)})</button>`).join("")}</div>
         ${lst.length ? lst.map(tarjeta).join("") : '<p style="color:var(--gris)">No hay pedidos en esta lista.</p>'}</div>`;
@@ -113,15 +125,15 @@
     $$("[data-acc]").forEach(b => b.onclick = () => accion(b.dataset.id, b.dataset.acc));
   }
   function tarjeta(p) {
-    const ok = pagadoCompleto(p), enviado = Number(p.enviadoProveedor) || 0;
+    const ok = pagadoCompleto(p), r = RP(p);
     const est = p.estado === "aprobado" ? "enviado" : p.estado;
     return `<div class="ped">
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div><b>${esc(p.estudiante)}</b> · ${esc(p.grado)}<br><small style="color:var(--gris)">Pedido ${esc(p.id)} · ${fecha(p.creado)}${p.tel ? " · Tel. " + esc(p.tel) : ""}</small></div>
         <div><span class="tag">${esc(PEDIDO_ESTADO[est] || est)}</span></div></div>
-      <table class="tt" style="margin-top:8px"><tr><th>Prenda</th><th>Talla</th><th class="num">Cant.</th><th></th></tr>
-        ${p.items.map(x => `<tr><td>${esc(x.nombre)}</td><td><b>${esc(x.talla)}</b></td><td class="num">${x.cant}</td><td>${x.disponible ? '<span class="tag tag-ok">Ya confeccionado</span>' : '<span class="tag tag-a">Confeccionar</span>'}</td></tr>`).join("")}</table>
-      <div style="margin-top:10px;font-size:14px">El colegio le ha enviado por este pedido: <b>${pesos(enviado)}</b></div>
+      <table class="tt" style="margin-top:8px"><tr><th>Prenda</th><th>Talla</th><th class="num">Cant.</th><th class="num">Su valor</th><th></th></tr>
+        ${p.items.map(x => `<tr><td>${esc(x.nombre)}</td><td><b>${esc(x.talla)}</b></td><td class="num">${x.cant}</td><td class="num">${pesos(r.parte(x))}</td><td>${x.disponible ? '<span class="tag tag-ok">Ya confeccionado</span>' : '<span class="tag tag-a">Confeccionar</span>'}</td></tr>`).join("")}</table>
+      <div style="margin-top:10px;font-size:14px">Le corresponde: <b>${pesos(r.proveedor)}</b> · Abonado: <b>${pesos(r.abonado)}</b> · ${r.debeProveedor < 0 ? "Abonado de más" : "El colegio le debe"}: <b>${pesos(Math.abs(r.debeProveedor))}</b></div>
       <div class="aviso ${ok ? "aviso-ok" : "aviso-r"}" style="margin:10px 0 0">${ok ? "✅ <b>Pagado completo por la familia.</b> Puede entregarlo." : `⛔ <b>La familia tiene saldo pendiente con el colegio.</b> No lo entregue hasta que aparezca pagado completo. El saldo se paga al colegio, nunca al proveedor.`}</div>
       ${p.estado === "entregado" ? `<p style="margin:10px 0 0">Entregado el ${fecha(p.entregadoEl)}${p.entregadoA ? " a " + esc(p.entregadoA) : ""}.</p>` : `
       <div class="grid" style="margin-top:10px">
